@@ -1,0 +1,818 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useSession, authClient } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X } from 'lucide-react';
+import { toast } from 'sonner';
+import Link from 'next/link';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+
+interface Stats {
+  totalItems: number;
+  availableItems: number;
+  totalBookings: number;
+  activeBookings: number;
+  totalRevenue: number;
+  pendingPayments: number;
+  totalCustomers: number;
+}
+
+interface Team {
+  id: number;
+  name: string;
+  description: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  creator?: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  };
+}
+
+interface TeamMember {
+  id: number;
+  teamId: number;
+  userId: string;
+  role: string;
+  joinedAt: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  };
+}
+
+export default function DashboardPage() {
+  const { data: session, isPending, refetch } = useSession();
+  const router = useRouter();
+  const [stats, setStats] = useState<Stats>({
+    totalItems: 0,
+    availableItems: 0,
+    totalBookings: 0,
+    activeBookings: 0,
+    totalRevenue: 0,
+    pendingPayments: 0,
+    totalCustomers: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamsLoading, setTeamsLoading] = useState(true);
+  const [createTeamOpen, setCreateTeamOpen] = useState(false);
+  const [newTeamData, setNewTeamData] = useState({ name: '', description: '' });
+  const [creatingTeam, setCreatingTeam] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState<Team | null>(null);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [addMemberOpen, setAddMemberOpen] = useState(false);
+  const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [addingMember, setAddingMember] = useState(false);
+  const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      router.push('/login');
+    }
+  }, [session, isPending, router]);
+
+  useEffect(() => {
+    if (session?.user) {
+      fetchStats();
+      fetchTeams();
+      fetchAllUsers();
+    }
+  }, [session]);
+
+  const fetchStats = async () => {
+    try {
+      setLoading(true);
+      const [itemsRes, bookingsRes, paymentsRes, customersRes] = await Promise.all([
+        fetch('/api/inventory'),
+        fetch('/api/bookings'),
+        fetch('/api/payments'),
+        fetch('/api/customers'),
+      ]);
+
+      const [items, bookings, payments, customers] = await Promise.all([
+        itemsRes.json(),
+        bookingsRes.json(),
+        paymentsRes.json(),
+        customersRes.json(),
+      ]);
+
+      const availableItems = items.reduce((sum: number, item: any) => sum + item.available, 0);
+      const activeBookings = bookings.filter((b: any) => 
+        b.booking.status === 'confirmed' || b.booking.status === 'checked-in'
+      ).length;
+      
+      const totalRevenue = payments
+        .filter((p: any) => p.payment.status === 'paid')
+        .reduce((sum: number, p: any) => sum + p.payment.amount, 0);
+      
+      const pendingPayments = payments
+        .filter((p: any) => p.payment.status === 'pending')
+        .reduce((sum: number, p: any) => sum + p.payment.amount, 0);
+
+      setStats({
+        totalItems: items.length,
+        availableItems,
+        totalBookings: bookings.length,
+        activeBookings,
+        totalRevenue,
+        pendingPayments,
+        totalCustomers: customers.length,
+      });
+    } catch (error) {
+      toast.error('Failed to load dashboard data');
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchTeams = async () => {
+    try {
+      setTeamsLoading(true);
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch('/api/teams', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch teams');
+      }
+
+      const data = await response.json();
+      setTeams(data);
+    } catch (error) {
+      toast.error('Failed to load teams');
+      console.error(error);
+    } finally {
+      setTeamsLoading(false);
+    }
+  };
+
+  const fetchAllUsers = async () => {
+    try {
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch('/api/auth/users', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setAllUsers(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
+    }
+  };
+
+  const fetchTeamMembers = async (teamId: number) => {
+    try {
+      setMembersLoading(true);
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch(`/api/teams/${teamId}/members`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch team members');
+      }
+
+      const data = await response.json();
+      setTeamMembers(data);
+    } catch (error) {
+      toast.error('Failed to load team members');
+      console.error(error);
+    } finally {
+      setMembersLoading(false);
+    }
+  };
+
+  const handleCreateTeam = async () => {
+    if (!newTeamData.name.trim()) {
+      toast.error('Team name is required');
+      return;
+    }
+
+    try {
+      setCreatingTeam(true);
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch('/api/teams', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: newTeamData.name,
+          description: newTeamData.description || null,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create team');
+      }
+
+      const newTeam = await response.json();
+      setTeams([...teams, newTeam]);
+      setCreateTeamOpen(false);
+      setNewTeamData({ name: '', description: '' });
+      toast.success('Team created successfully');
+    } catch (error) {
+      toast.error('Failed to create team');
+      console.error(error);
+    } finally {
+      setCreatingTeam(false);
+    }
+  };
+
+  const handleAddMember = async () => {
+    if (!selectedTeam || !newMemberEmail.trim()) {
+      toast.error('Please enter a valid email');
+      return;
+    }
+
+    try {
+      setAddingMember(true);
+      const token = localStorage.getItem("bearer_token");
+      
+      // Find user by email
+      const user = allUsers.find(u => u.email.toLowerCase() === newMemberEmail.toLowerCase());
+      if (!user) {
+        toast.error('User not found');
+        return;
+      }
+
+      const response = await fetch(`/api/teams/${selectedTeam.id}/members`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          userId: user.id,
+          role: 'member',
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        if (data.code === 'DUPLICATE_MEMBER') {
+          toast.error('User is already a team member');
+        } else {
+          throw new Error('Failed to add member');
+        }
+        return;
+      }
+
+      const newMember = await response.json();
+      setTeamMembers([...teamMembers, newMember]);
+      setAddMemberOpen(false);
+      setNewMemberEmail('');
+      toast.success('Member added successfully');
+    } catch (error) {
+      toast.error('Failed to add member');
+      console.error(error);
+    } finally {
+      setAddingMember(false);
+    }
+  };
+
+  const handleRemoveMember = async (userId: string) => {
+    if (!selectedTeam) return;
+
+    try {
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch(`/api/teams/${selectedTeam.id}/members?userId=${userId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to remove member');
+      }
+
+      setTeamMembers(teamMembers.filter(m => m.userId !== userId));
+      toast.success('Member removed successfully');
+    } catch (error) {
+      toast.error('Failed to remove member');
+      console.error(error);
+    }
+  };
+
+  const handleTeamClick = (team: Team) => {
+    setSelectedTeam(team);
+    fetchTeamMembers(team.id);
+  };
+
+  const handleSignOut = async () => {
+    const token = localStorage.getItem("bearer_token");
+
+    const { error } = await authClient.signOut({
+      fetchOptions: {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    });
+
+    if (error?.code) {
+      toast.error('Failed to sign out');
+    } else {
+      localStorage.removeItem("bearer_token");
+      refetch();
+      router.push("/");
+    }
+  };
+
+  if (isPending || loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[var(--ms5-green)] to-black">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
+          <p className="mt-4 text-white">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session?.user) return null;
+
+  return (
+    <div 
+      className="min-h-screen relative"
+      style={{
+        background: 'linear-gradient(to bottom, var(--ms5-green), black)',
+      }}
+    >
+      {/* Tribe Background Image */}
+      <div 
+        className="absolute inset-0 opacity-10 pointer-events-none"
+        style={{
+          backgroundImage: 'url(https://slelguoygbfzlpylpxfs.supabase.co/storage/v1/object/public/project-uploads/aa6e5bbc-bf9a-476a-9b40-5d6c141eb28d/generated_images/silhouette-of-a-tribal-group-of-people-s-c9815e9f-20251119052901.jpg)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+        }}
+      />
+
+      {/* Content */}
+      <div className="relative z-10">
+        {/* Header */}
+        <div className="border-b border-white/10 bg-black/30 backdrop-blur-sm">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold text-white flex items-center gap-3">
+                  <span className="bg-gradient-to-r from-[var(--ms5-green)] to-white bg-clip-text text-transparent">MS5</span>
+                  <span className="text-white/80">|</span>
+                  <span className="text-xl text-white/90">Welcome back, {session.user.name}!</span>
+                </h1>
+                <p className="text-sm text-white/70 mt-1">{session.user.email}</p>
+              </div>
+              <Button onClick={handleSignOut} variant="outline" className="border-white/20 text-white hover:bg-white/10">
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign Out
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="max-w-7xl mx-auto p-4 md:p-8">
+          {/* Quick Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Total Items
+                </CardTitle>
+                <Package className="h-4 w-4 text-[var(--ms5-green)]" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">{stats.totalItems}</div>
+                <p className="text-xs text-white/60 mt-1">
+                  {stats.availableItems} available
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Active Bookings
+                </CardTitle>
+                <CalendarDays className="h-4 w-4 text-[var(--ms5-green)]" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">{stats.activeBookings}</div>
+                <p className="text-xs text-white/60 mt-1">
+                  {stats.totalBookings} total bookings
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Total Revenue
+                </CardTitle>
+                <TrendingUp className="h-4 w-4 text-[var(--ms5-green)]" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">
+                  ${(stats.totalRevenue / 100).toFixed(2)}
+                </div>
+                <p className="text-xs text-white/60 mt-1">
+                  ${(stats.pendingPayments / 100).toFixed(2)} pending
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Total Customers
+                </CardTitle>
+                <Users className="h-4 w-4 text-[var(--ms5-green)]" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">{stats.totalCustomers}</div>
+                <p className="text-xs text-white/60 mt-1">
+                  Registered users
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Quick Actions */}
+          <div className="mb-8">
+            <h2 className="text-xl font-semibold mb-4 text-white">Quick Actions</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href="/inventory">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <Package className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Inventory</h3>
+                    <p className="text-sm text-white/70">
+                      Manage items, scan barcodes, track availability
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/bookings">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <CalendarDays className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Bookings</h3>
+                    <p className="text-sm text-white/70">
+                      Create bookings, check-in/out, prevent conflicts
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/payments">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <DollarSign className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Payments</h3>
+                    <p className="text-sm text-white/70">
+                      Generate invoices, track payments, view history
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/customers">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <Users className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Customers</h3>
+                    <p className="text-sm text-white/70">
+                      Manage customer database and information
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+
+          {/* Teams Section */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold text-white">MS5 Teams</h2>
+              <Button 
+                onClick={() => setCreateTeamOpen(true)} 
+                size="sm"
+                className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Create Team
+              </Button>
+            </div>
+
+            {teamsLoading ? (
+              <div className="flex justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--ms5-green)]"></div>
+              </div>
+            ) : teams.length === 0 ? (
+              <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                <CardContent className="py-8 text-center">
+                  <UsersRound className="h-12 w-12 mx-auto text-[var(--ms5-green)] mb-3" />
+                  <p className="text-white/70 mb-4">No teams yet</p>
+                  <Button 
+                    onClick={() => setCreateTeamOpen(true)} 
+                    variant="outline" 
+                    size="sm"
+                    className="border-white/20 text-white hover:bg-white/10"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Your First Team
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {teams.map((team) => (
+                  <Card 
+                    key={team.id} 
+                    className="hover:shadow-lg transition-all cursor-pointer bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50"
+                    onClick={() => handleTeamClick(team)}
+                  >
+                    <CardHeader>
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-2">
+                          <UsersRound className="h-5 w-5 text-[var(--ms5-green)]" />
+                          <CardTitle className="text-lg text-white">{team.name}</CardTitle>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      {team.description ? (
+                        <p className="text-sm text-white/70 mb-3">
+                          {team.description}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-white/50 italic mb-3">
+                          No description
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between text-xs text-white/60">
+                        <span>
+                          Created {new Date(team.createdAt).toLocaleDateString()}
+                        </span>
+                        {team.creator && (
+                          <span>by {team.creator.name}</span>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* System Info */}
+          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-white">
+                <AlertCircle className="h-5 w-5 text-[var(--ms5-green)]" />
+                System Information
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-white/70">Company:</span>
+                  <span className="font-medium text-[var(--ms5-green)]">MS5</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/70">Deployment:</span>
+                  <span className="font-medium text-white">Cloud & On-Premise Ready</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/70">Database:</span>
+                  <span className="font-medium text-white">Turso (LibSQL/SQLite)</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/70">Authentication:</span>
+                  <span className="font-medium text-white">Better Auth (Email/Password)</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/70">Status:</span>
+                  <span className="font-medium text-[var(--ms5-green)]">All Systems Operational</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Create Team Dialog */}
+      <Dialog open={createTeamOpen} onOpenChange={setCreateTeamOpen}>
+        <DialogContent className="bg-black/95 border-white/20 text-white">
+          <DialogHeader>
+            <DialogTitle className="text-white">Create New Team</DialogTitle>
+            <DialogDescription className="text-white/70">
+              Add a new team to organize your MS5 workspace and collaborate with others.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="team-name" className="text-white">Team Name *</Label>
+              <Input
+                id="team-name"
+                placeholder="Engineering Team"
+                value={newTeamData.name}
+                onChange={(e) =>
+                  setNewTeamData({ ...newTeamData, name: e.target.value })
+                }
+                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="team-description" className="text-white">Description</Label>
+              <Textarea
+                id="team-description"
+                placeholder="Describe what this team does..."
+                value={newTeamData.description}
+                onChange={(e) =>
+                  setNewTeamData({ ...newTeamData, description: e.target.value })
+                }
+                rows={3}
+                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCreateTeamOpen(false);
+                setNewTeamData({ name: '', description: '' });
+              }}
+              disabled={creatingTeam}
+              className="border-white/20 text-white hover:bg-white/10"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleCreateTeam} 
+              disabled={creatingTeam}
+              className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+            >
+              {creatingTeam ? 'Creating...' : 'Create Team'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Team Details Dialog */}
+      <Dialog open={!!selectedTeam} onOpenChange={() => setSelectedTeam(null)}>
+        <DialogContent className="bg-black/95 border-white/20 text-white max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2">
+              <UsersRound className="h-5 w-5 text-[var(--ms5-green)]" />
+              {selectedTeam?.name}
+            </DialogTitle>
+            <DialogDescription className="text-white/70">
+              {selectedTeam?.description || 'No description'}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-white">Team Members</h3>
+              <Button
+                onClick={() => setAddMemberOpen(true)}
+                size="sm"
+                className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+              >
+                <UserPlus className="h-4 w-4 mr-2" />
+                Add Member
+              </Button>
+            </div>
+
+            {membersLoading ? (
+              <div className="flex justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--ms5-green)]"></div>
+              </div>
+            ) : teamMembers.length === 0 ? (
+              <div className="text-center py-8">
+                <Users className="h-12 w-12 mx-auto text-white/30 mb-3" />
+                <p className="text-white/50">No members yet</p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {teamMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/10"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-[var(--ms5-green)]/20 flex items-center justify-center">
+                        <span className="text-[var(--ms5-green)] font-semibold">
+                          {member.user.name.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="font-medium text-white">{member.user.name}</p>
+                        <p className="text-sm text-white/60">{member.user.email}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="bg-white/10 text-white border-white/20">
+                        {member.role}
+                      </Badge>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemoveMember(member.userId)}
+                        className="h-8 w-8 p-0 hover:bg-red-500/20 hover:text-red-400"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Member Dialog */}
+      <Dialog open={addMemberOpen} onOpenChange={setAddMemberOpen}>
+        <DialogContent className="bg-black/95 border-white/20 text-white">
+          <DialogHeader>
+            <DialogTitle className="text-white">Add Team Member</DialogTitle>
+            <DialogDescription className="text-white/70">
+              Enter the email address of the user you want to add to {selectedTeam?.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="member-email" className="text-white">Email Address *</Label>
+              <Input
+                id="member-email"
+                type="email"
+                placeholder="user@example.com"
+                value={newMemberEmail}
+                onChange={(e) => setNewMemberEmail(e.target.value)}
+                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAddMemberOpen(false);
+                setNewMemberEmail('');
+              }}
+              disabled={addingMember}
+              className="border-white/20 text-white hover:bg-white/10"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleAddMember} 
+              disabled={addingMember}
+              className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+            >
+              {addingMember ? 'Adding...' : 'Add Member'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
