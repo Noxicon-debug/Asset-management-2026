@@ -215,10 +215,10 @@ export default function PaymentsPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[var(--ms5-green)] to-black">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
+          <p className="mt-4 text-white">Loading...</p>
         </div>
       </div>
     );
@@ -227,242 +227,265 @@ export default function PaymentsPage() {
   if (!session?.user) return null;
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center gap-4 mb-6">
-          <Link href="/dashboard">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold flex items-center gap-2">
-              <DollarSign className="h-8 w-8" />
-              Payments & Invoicing
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Track payments and manage invoices
-            </p>
-          </div>
-          <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4 mr-2" />
-                Create Invoice
+    <div 
+      className="min-h-screen relative"
+      style={{
+        background: 'linear-gradient(to bottom, var(--ms5-green), black)',
+      }}
+    >
+      {/* Tribe Background Image */}
+      <div 
+        className="absolute inset-0 opacity-10 pointer-events-none"
+        style={{
+          backgroundImage: 'url(https://slelguoygbfzlpylpxfs.supabase.co/storage/v1/object/public/project-uploads/aa6e5bbc-bf9a-476a-9b40-5d6c141eb28d/generated_images/silhouette-of-a-tribal-group-of-people-s-c9815e9f-20251119052901.jpg)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+        }}
+      />
+
+      {/* Content */}
+      <div className="relative z-10 p-4 md:p-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex items-center gap-4 mb-6">
+            <Link href="/dashboard">
+              <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+                <ArrowLeft className="h-5 w-5" />
               </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create New Invoice</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="booking">Booking *</Label>
-                  <select
-                    id="booking"
-                    value={formData.bookingId}
-                    onChange={(e) => {
-                      const booking = bookings.find(b => b.booking.id === parseInt(e.target.value));
-                      setFormData({
-                        ...formData,
-                        bookingId: e.target.value,
-                        amount: booking?.item ? (booking.item.price / 100).toString() : '',
-                      });
-                    }}
-                    className="w-full h-10 px-3 rounded-md border border-input bg-background"
-                    required
-                  >
-                    <option value="">Select a booking</option>
-                    {bookings.map((booking) => (
-                      <option key={booking.booking.id} value={booking.booking.id}>
-                        {booking.customer?.name} - {booking.item?.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <Label htmlFor="amount">Amount ($) *</Label>
-                  <Input
-                    id="amount"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="method">Payment Method</Label>
-                  <select
-                    id="method"
-                    value={formData.method}
-                    onChange={(e) => setFormData({ ...formData, method: e.target.value })}
-                    className="w-full h-10 px-3 rounded-md border border-input bg-background"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="card">Card</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                  </select>
-                </div>
-                <div className="flex justify-end gap-2 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setShowAddDialog(false);
-                      resetForm();
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit">Create Invoice</Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
+            </Link>
+            <div className="flex-1">
+              <h1 className="text-3xl font-bold flex items-center gap-2 text-white">
+                <DollarSign className="h-8 w-8 text-[var(--ms5-green)]" />
+                Payments & Invoicing
+              </h1>
+              <p className="text-white/70 mt-1">
+                Track payments and manage invoices
+              </p>
+            </div>
+            <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+              <DialogTrigger asChild>
+                <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Invoice
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-black/95 border-white/20 text-white">
+                <DialogHeader>
+                  <DialogTitle className="text-white">Create New Invoice</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <Label htmlFor="booking" className="text-white">Booking *</Label>
+                    <select
+                      id="booking"
+                      value={formData.bookingId}
+                      onChange={(e) => {
+                        const booking = bookings.find(b => b.booking.id === parseInt(e.target.value));
+                        setFormData({
+                          ...formData,
+                          bookingId: e.target.value,
+                          amount: booking?.item ? (booking.item.price / 100).toString() : '',
+                        });
+                      }}
+                      className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                      required
+                    >
+                      <option value="">Select a booking</option>
+                      {bookings.map((booking) => (
+                        <option key={booking.booking.id} value={booking.booking.id}>
+                          {booking.customer?.name} - {booking.item?.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="amount" className="text-white">Amount ($) *</Label>
+                    <Input
+                      id="amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.amount}
+                      onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                      required
+                      className="bg-white/10 border-white/20 text-white"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="method" className="text-white">Payment Method</Label>
+                    <select
+                      id="method"
+                      value={formData.method}
+                      onChange={(e) => setFormData({ ...formData, method: e.target.value })}
+                      className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                    >
+                      <option value="cash">Cash</option>
+                      <option value="card">Card</option>
+                      <option value="bank_transfer">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setShowAddDialog(false);
+                        resetForm();
+                      }}
+                      className="border-white/20 text-white hover:bg-white/10"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">Create Invoice</Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Revenue
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                ${(totalRevenue / 100).toFixed(2)}
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Pending Payments
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                ${(pendingRevenue / 100).toFixed(2)}
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Invoices
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{payments.length}</div>
-            </CardContent>
-          </Card>
-        </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Total Revenue
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">
+                  ${(totalRevenue / 100).toFixed(2)}
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Pending Payments
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">
+                  ${(pendingRevenue / 100).toFixed(2)}
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium text-white/80">
+                  Total Invoices
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-white">{payments.length}</div>
+              </CardContent>
+            </Card>
+          </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Payment History ({sortedPayments.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="space-y-4">
-                {[...Array(5)].map((_, i) => (
-                  <Skeleton key={i} className="h-16 w-full" />
-                ))}
-              </div>
-            ) : sortedPayments.length === 0 ? (
-              <div className="text-center py-12">
-                <Receipt className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-semibold mb-2">No payments yet</h3>
-                <p className="text-muted-foreground">
-                  Create your first invoice to get started
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Invoice #</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Method</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sortedPayments.map(({ payment, customer }) => (
-                      <TableRow key={payment.id}>
-                        <TableCell className="font-mono text-sm">
-                          {payment.invoiceNumber}
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          {customer?.name || 'Unknown'}
-                        </TableCell>
-                        <TableCell className="font-semibold">
-                          ${(payment.amount / 100).toFixed(2)}
-                        </TableCell>
-                        <TableCell className="capitalize">
-                          {payment.method || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={getStatusColor(payment.status)}>
-                            {payment.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {new Date(payment.createdAt).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice({ payment, customer, booking: null });
-                                setShowInvoiceDialog(true);
-                              }}
-                            >
-                              <FileText className="h-4 w-4 mr-1" />
-                              View
-                            </Button>
-                            {payment.status === 'pending' && (
-                              <Button
-                                variant="default"
-                                size="sm"
-                                onClick={() => handleMarkAsPaid(payment.id)}
-                              >
-                                Mark Paid
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
+          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+            <CardHeader>
+              <CardTitle className="text-white">Payment History ({sortedPayments.length})</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="space-y-4">
+                  {[...Array(5)].map((_, i) => (
+                    <Skeleton key={i} className="h-16 w-full bg-white/10" />
+                  ))}
+                </div>
+              ) : sortedPayments.length === 0 ? (
+                <div className="text-center py-12">
+                  <Receipt className="h-12 w-12 text-[var(--ms5-green)] mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold mb-2 text-white">No payments yet</h3>
+                  <p className="text-white/70">
+                    Create your first invoice to get started
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-white/10">
+                        <TableHead className="text-white/80">Invoice #</TableHead>
+                        <TableHead className="text-white/80">Customer</TableHead>
+                        <TableHead className="text-white/80">Amount</TableHead>
+                        <TableHead className="text-white/80">Method</TableHead>
+                        <TableHead className="text-white/80">Status</TableHead>
+                        <TableHead className="text-white/80">Date</TableHead>
+                        <TableHead className="text-right text-white/80">Actions</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {sortedPayments.map(({ payment, customer }) => (
+                        <TableRow key={payment.id} className="border-white/10">
+                          <TableCell className="font-mono text-sm text-white">
+                            {payment.invoiceNumber}
+                          </TableCell>
+                          <TableCell className="font-medium text-white">
+                            {customer?.name || 'Unknown'}
+                          </TableCell>
+                          <TableCell className="font-semibold text-white">
+                            ${(payment.amount / 100).toFixed(2)}
+                          </TableCell>
+                          <TableCell className="capitalize text-white/80">
+                            {payment.method || '-'}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={getStatusColor(payment.status)}>
+                              {payment.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-white/80">
+                            {new Date(payment.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedInvoice({ payment, customer, booking: null });
+                                  setShowInvoiceDialog(true);
+                                }}
+                                className="border-white/20 text-white hover:bg-white/10"
+                              >
+                                <FileText className="h-4 w-4 mr-1" />
+                                View
+                              </Button>
+                              {payment.status === 'pending' && (
+                                <Button
+                                  variant="default"
+                                  size="sm"
+                                  onClick={() => handleMarkAsPaid(payment.id)}
+                                  className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                                >
+                                  Mark Paid
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       {/* Invoice View Dialog */}
       <Dialog open={showInvoiceDialog} onOpenChange={setShowInvoiceDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl bg-black/95 border-white/20 text-white">
           <DialogHeader>
-            <DialogTitle>Invoice Details</DialogTitle>
+            <DialogTitle className="text-white">Invoice Details</DialogTitle>
           </DialogHeader>
           {selectedInvoice && (
             <div className="space-y-4">
-              <div className="border rounded-lg p-6 bg-muted/50">
+              <div className="border border-white/20 rounded-lg p-6 bg-white/5">
                 <div className="flex justify-between items-start mb-6">
                   <div>
-                    <h3 className="text-2xl font-bold">INVOICE</h3>
-                    <p className="text-sm text-muted-foreground mt-1">
+                    <h3 className="text-2xl font-bold text-white">INVOICE</h3>
+                    <p className="text-sm text-white/70 mt-1">
                       #{selectedInvoice.payment.invoiceNumber}
                     </p>
                   </div>
@@ -472,40 +495,40 @@ export default function PaymentsPage() {
                 </div>
                 <div className="space-y-4">
                   <div>
-                    <p className="text-sm text-muted-foreground">Bill To</p>
-                    <p className="font-semibold">{selectedInvoice.customer?.name}</p>
-                    <p className="text-sm">{selectedInvoice.customer?.email}</p>
+                    <p className="text-sm text-white/70">Bill To</p>
+                    <p className="font-semibold text-white">{selectedInvoice.customer?.name}</p>
+                    <p className="text-sm text-white/80">{selectedInvoice.customer?.email}</p>
                   </div>
-                  <div className="border-t pt-4">
+                  <div className="border-t border-white/20 pt-4">
                     <div className="flex justify-between py-2">
-                      <span className="text-muted-foreground">Amount:</span>
-                      <span className="font-semibold">
+                      <span className="text-white/70">Amount:</span>
+                      <span className="font-semibold text-white">
                         ${(selectedInvoice.payment.amount / 100).toFixed(2)}
                       </span>
                     </div>
                     <div className="flex justify-between py-2">
-                      <span className="text-muted-foreground">Payment Method:</span>
-                      <span className="capitalize">{selectedInvoice.payment.method || 'N/A'}</span>
+                      <span className="text-white/70">Payment Method:</span>
+                      <span className="capitalize text-white">{selectedInvoice.payment.method || 'N/A'}</span>
                     </div>
                     <div className="flex justify-between py-2">
-                      <span className="text-muted-foreground">Issue Date:</span>
-                      <span>
+                      <span className="text-white/70">Issue Date:</span>
+                      <span className="text-white">
                         {new Date(selectedInvoice.payment.createdAt).toLocaleDateString()}
                       </span>
                     </div>
                     {selectedInvoice.payment.paidAt && (
                       <div className="flex justify-between py-2">
-                        <span className="text-muted-foreground">Paid Date:</span>
-                        <span>
+                        <span className="text-white/70">Paid Date:</span>
+                        <span className="text-white">
                           {new Date(selectedInvoice.payment.paidAt).toLocaleDateString()}
                         </span>
                       </div>
                     )}
                   </div>
-                  <div className="border-t pt-4">
+                  <div className="border-t border-white/20 pt-4">
                     <div className="flex justify-between text-lg font-bold">
-                      <span>Total:</span>
-                      <span>${(selectedInvoice.payment.amount / 100).toFixed(2)}</span>
+                      <span className="text-white">Total:</span>
+                      <span className="text-white">${(selectedInvoice.payment.amount / 100).toFixed(2)}</span>
                     </div>
                   </div>
                 </div>
