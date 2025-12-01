@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession, authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2 } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -20,6 +20,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface Stats {
   totalItems: number;
@@ -79,6 +86,24 @@ interface UpcomingBooking {
   } | null;
 }
 
+interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  image: string | null;
+  role: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface UserWithRole {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
 export default function DashboardPage() {
   const { data: session, isPending, refetch } = useSession();
   const router = useRouter();
@@ -107,6 +132,10 @@ export default function DashboardPage() {
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [allUsersWithRoles, setAllUsersWithRoles] = useState<UserWithRole[]>([]);
+  const [userManagementOpen, setUserManagementOpen] = useState(false);
+  const [updatingRole, setUpdatingRole] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isPending && !session?.user) {
@@ -118,6 +147,7 @@ export default function DashboardPage() {
     if (session?.user) {
       fetchStats();
       fetchTeams();
+      fetchUserProfile();
       fetchAllUsers();
     }
   }, [session]);
@@ -217,6 +247,47 @@ export default function DashboardPage() {
     }
   };
 
+  const fetchUserProfile = async () => {
+    try {
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch('/api/auth/me', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setUserProfile(data);
+        
+        // If admin, fetch all users for role management
+        if (data.role === 'admin') {
+          fetchAllUsersWithRoles();
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch user profile:', error);
+    }
+  };
+
+  const fetchAllUsersWithRoles = async () => {
+    try {
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch('/api/auth/users', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setAllUsersWithRoles(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
+    }
+  };
+
   const fetchAllUsers = async () => {
     try {
       const token = localStorage.getItem("bearer_token");
@@ -228,7 +299,8 @@ export default function DashboardPage() {
 
       if (response.ok) {
         const data = await response.json();
-        setAllUsers(data);
+        // For team member functionality, we just need id, name, email
+        setAllUsers(data.map((u: UserWithRole) => ({ id: u.id, name: u.name, email: u.email })));
       }
     } catch (error) {
       console.error('Failed to fetch users:', error);
@@ -256,6 +328,33 @@ export default function DashboardPage() {
       console.error(error);
     } finally {
       setMembersLoading(false);
+    }
+  };
+
+  const handleRoleChange = async (userId: string, newRole: string) => {
+    try {
+      setUpdatingRole(userId);
+      const token = localStorage.getItem("bearer_token");
+      const response = await fetch(`/api/auth/users/${userId}/role`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ role: newRole }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update role');
+      }
+
+      toast.success('User role updated successfully');
+      fetchAllUsersWithRoles();
+    } catch (error) {
+      toast.error('Failed to update user role');
+      console.error(error);
+    } finally {
+      setUpdatingRole(null);
     }
   };
 
@@ -411,6 +510,8 @@ export default function DashboardPage() {
 
   if (!session?.user) return null;
 
+  const isAdmin = userProfile?.role === 'admin';
+
   return (
     <div 
       className="min-h-screen relative"
@@ -439,9 +540,25 @@ export default function DashboardPage() {
                 <h1 className="text-3xl font-bold text-white flex items-center gap-3">
                   <span className="bg-gradient-to-r from-[var(--ms5-green)] to-white bg-clip-text text-transparent">MS5</span>
                   <span className="text-white/80">|</span>
-                  <span className="text-xl text-white/90">Welcome back, {session.user.name}!</span>
+                  <span className="text-xl text-white/90 flex items-center gap-2">
+                    Welcome back, {session.user.name}!
+                    {isAdmin && (
+                      <Badge className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white border-0 ml-2">
+                        <Crown className="h-3 w-3 mr-1" />
+                        Admin
+                      </Badge>
+                    )}
+                  </span>
                 </h1>
-                <p className="text-sm text-white/70 mt-1">{session.user.email}</p>
+                <p className="text-sm text-white/70 mt-1 flex items-center gap-2">
+                  {session.user.email}
+                  {!isAdmin && (
+                    <Badge variant="secondary" className="bg-white/10 text-white border-white/20">
+                      <Shield className="h-3 w-3 mr-1" />
+                      User
+                    </Badge>
+                  )}
+                </p>
               </div>
               <Button onClick={handleSignOut} variant="outline" className="border-white/20 text-white hover:bg-white/10">
                 <LogOut className="h-4 w-4 mr-2" />
@@ -516,6 +633,65 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Admin-only User Management Section */}
+          {isAdmin && (
+            <div className="mb-8">
+              <Card className="bg-black/40 backdrop-blur-md border-yellow-500/30">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="flex items-center gap-2 text-white">
+                      <Crown className="h-5 w-5 text-yellow-500" />
+                      Administrator Panel
+                    </CardTitle>
+                    <Button
+                      onClick={() => setUserManagementOpen(true)}
+                      size="sm"
+                      className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white border-0"
+                    >
+                      <Users className="h-4 w-4 mr-2" />
+                      Manage Users
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="flex items-center gap-3 p-4 rounded-lg bg-white/5 border border-white/10">
+                      <div className="h-10 w-10 rounded-full bg-yellow-500/20 flex items-center justify-center">
+                        <Users className="h-5 w-5 text-yellow-500" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-white/70">Total Users</p>
+                        <p className="text-2xl font-bold text-white">{allUsersWithRoles.length}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-4 rounded-lg bg-white/5 border border-white/10">
+                      <div className="h-10 w-10 rounded-full bg-orange-500/20 flex items-center justify-center">
+                        <Crown className="h-5 w-5 text-orange-500" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-white/70">Administrators</p>
+                        <p className="text-2xl font-bold text-white">
+                          {allUsersWithRoles.filter(u => u.role === 'admin').length}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-4 rounded-lg bg-white/5 border border-white/10">
+                      <div className="h-10 w-10 rounded-full bg-blue-500/20 flex items-center justify-center">
+                        <Shield className="h-5 w-5 text-blue-500" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-white/70">Regular Users</p>
+                        <p className="text-2xl font-bold text-white">
+                          {allUsersWithRoles.filter(u => u.role === 'user').length}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
           {/* Inventory Stats & Upcoming Events Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -810,6 +986,91 @@ export default function DashboardPage() {
           </Card>
         </div>
       </div>
+
+      {/* User Management Dialog (Admin Only) */}
+      <Dialog open={userManagementOpen} onOpenChange={setUserManagementOpen}>
+        <DialogContent className="bg-black/95 border-white/20 text-white max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2">
+              <Crown className="h-5 w-5 text-yellow-500" />
+              User Management
+            </DialogTitle>
+            <DialogDescription className="text-white/70">
+              Manage user roles and permissions. Admins have full access to all features.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="py-4">
+            <div className="space-y-3">
+              {allUsersWithRoles.map((user) => (
+                <div
+                  key={user.id}
+                  className="flex items-center justify-between p-4 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors"
+                >
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="h-10 w-10 rounded-full bg-[var(--ms5-green)]/20 flex items-center justify-center">
+                      {user.role === 'admin' ? (
+                        <Crown className="h-5 w-5 text-yellow-500" />
+                      ) : (
+                        <Shield className="h-5 w-5 text-[var(--ms5-green)]" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-white">{user.name}</p>
+                        {user.id === userProfile?.id && (
+                          <Badge variant="outline" className="border-yellow-500/50 text-yellow-500">
+                            You
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-sm text-white/60">{user.email}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Select
+                      value={user.role}
+                      onValueChange={(value) => handleRoleChange(user.id, value)}
+                      disabled={user.id === userProfile?.id || updatingRole === user.id}
+                    >
+                      <SelectTrigger className="w-32 bg-white/10 border-white/20 text-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-black/95 border-white/20">
+                        <SelectItem value="user" className="text-white">
+                          <div className="flex items-center gap-2">
+                            <Shield className="h-4 w-4" />
+                            User
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="admin" className="text-white">
+                          <div className="flex items-center gap-2">
+                            <Crown className="h-4 w-4 text-yellow-500" />
+                            Admin
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {updatingRole === user.id && (
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              onClick={() => setUserManagementOpen(false)}
+              className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Create Team Dialog */}
       <Dialog open={createTeamOpen} onOpenChange={setCreateTeamOpen}>
