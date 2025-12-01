@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession, authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -29,6 +29,8 @@ interface Stats {
   totalRevenue: number;
   pendingPayments: number;
   totalCustomers: number;
+  stockOut: number;
+  upcomingBookings: number;
 }
 
 interface Team {
@@ -60,6 +62,23 @@ interface TeamMember {
   };
 }
 
+interface UpcomingBooking {
+  booking: {
+    id: number;
+    startDate: Date;
+    endDate: Date;
+    status: string;
+  };
+  customer: {
+    name: string;
+    email: string;
+  } | null;
+  item: {
+    name: string;
+    category: string | null;
+  } | null;
+}
+
 export default function DashboardPage() {
   const { data: session, isPending, refetch } = useSession();
   const router = useRouter();
@@ -71,8 +90,11 @@ export default function DashboardPage() {
     totalRevenue: 0,
     pendingPayments: 0,
     totalCustomers: 0,
+    stockOut: 0,
+    upcomingBookings: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [upcomingEvents, setUpcomingEvents] = useState<UpcomingBooking[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(true);
   const [createTeamOpen, setCreateTeamOpen] = useState(false);
@@ -117,10 +139,32 @@ export default function DashboardPage() {
         customersRes.json(),
       ]);
 
+      const totalItemsCount = items.reduce((sum: number, item: any) => sum + item.quantity, 0);
       const availableItems = items.reduce((sum: number, item: any) => sum + item.available, 0);
+      const stockOut = totalItemsCount - availableItems;
+      
       const activeBookings = bookings.filter((b: any) => 
         b.booking.status === 'confirmed' || b.booking.status === 'checked-in'
       ).length;
+
+      // Get upcoming bookings (next 7 days)
+      const now = new Date();
+      const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const upcoming = bookings
+        .filter((b: any) => {
+          const startDate = new Date(b.booking.startDate);
+          return (
+            (b.booking.status === 'confirmed' || b.booking.status === 'checked-in') &&
+            startDate >= now &&
+            startDate <= nextWeek
+          );
+        })
+        .sort((a: any, b: any) => 
+          new Date(a.booking.startDate).getTime() - new Date(b.booking.startDate).getTime()
+        )
+        .slice(0, 5);
+
+      setUpcomingEvents(upcoming);
       
       const totalRevenue = payments
         .filter((p: any) => p.payment.status === 'paid')
@@ -131,13 +175,15 @@ export default function DashboardPage() {
         .reduce((sum: number, p: any) => sum + p.payment.amount, 0);
 
       setStats({
-        totalItems: items.length,
+        totalItems: totalItemsCount,
         availableItems,
         totalBookings: bookings.length,
         activeBookings,
         totalRevenue,
         pendingPayments,
         totalCustomers: customers.length,
+        stockOut,
+        upcomingBookings: upcoming.length,
       });
     } catch (error) {
       toast.error('Failed to load dashboard data');
@@ -467,6 +513,135 @@ export default function DashboardPage() {
                 <p className="text-xs text-white/60 mt-1">
                   Registered users
                 </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Inventory Stats & Upcoming Events Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            {/* Inventory Stock Stats */}
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <Package className="h-5 w-5 text-[var(--ms5-green)]" />
+                  Inventory Stock Status
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg bg-white/5 border border-white/10">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full bg-[var(--ms5-green)]/20 flex items-center justify-center">
+                      <TrendingUp className="h-5 w-5 text-[var(--ms5-green)]" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-white/70">Stock In (Available)</p>
+                      <p className="text-2xl font-bold text-white">{stats.availableItems}</p>
+                    </div>
+                  </div>
+                  <Badge className="bg-[var(--ms5-green)]/20 text-[var(--ms5-green)] border-[var(--ms5-green)]/30">
+                    In Stock
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between p-4 rounded-lg bg-white/5 border border-white/10">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full bg-orange-500/20 flex items-center justify-center">
+                      <TrendingDown className="h-5 w-5 text-orange-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-white/70">Stock Out (Booked)</p>
+                      <p className="text-2xl font-bold text-white">{stats.stockOut}</p>
+                    </div>
+                  </div>
+                  <Badge className="bg-orange-500/20 text-orange-400 border-orange-500/30">
+                    Checked Out
+                  </Badge>
+                </div>
+
+                <div className="pt-2 border-t border-white/10">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-white/70">Total Inventory:</span>
+                    <span className="text-lg font-semibold text-white">{stats.totalItems} items</span>
+                  </div>
+                  <div className="mt-2 h-2 bg-white/10 rounded-full overflow-hidden">
+                    <div 
+                      className="h-full bg-[var(--ms5-green)] rounded-full transition-all"
+                      style={{ width: `${stats.totalItems > 0 ? (stats.availableItems / stats.totalItems) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-white/60 mt-1 text-center">
+                    {stats.totalItems > 0 ? ((stats.availableItems / stats.totalItems) * 100).toFixed(1) : 0}% Available
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Upcoming Events */}
+            <Card className="bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <Clock className="h-5 w-5 text-[var(--ms5-green)]" />
+                  Upcoming Events (Next 7 Days)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {upcomingEvents.length === 0 ? (
+                  <div className="text-center py-8">
+                    <CalendarDays className="h-12 w-12 mx-auto text-white/30 mb-3" />
+                    <p className="text-white/50">No upcoming events</p>
+                    <p className="text-xs text-white/40 mt-1">All bookings are scheduled beyond next week</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-80 overflow-y-auto">
+                    {upcomingEvents.map((event) => (
+                      <div
+                        key={event.booking.id}
+                        className="flex items-start gap-3 p-3 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors"
+                      >
+                        <div className="flex-shrink-0 h-10 w-10 rounded-full bg-[var(--ms5-green)]/20 flex items-center justify-center">
+                          <CalendarDays className="h-5 w-5 text-[var(--ms5-green)]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium text-white truncate">
+                                {event.item?.name || 'Unknown Item'}
+                              </p>
+                              <p className="text-sm text-white/70">
+                                {event.customer?.name || 'Unknown Customer'}
+                              </p>
+                            </div>
+                            <Badge 
+                              className={
+                                event.booking.status === 'confirmed' 
+                                  ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' 
+                                  : 'bg-green-500/20 text-green-400 border-green-500/30'
+                              }
+                            >
+                              {event.booking.status === 'checked-in' ? 'Active' : 'Confirmed'}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-1 mt-2 text-xs text-white/60">
+                            <Clock className="h-3 w-3" />
+                            <span>
+                              {new Date(event.booking.startDate).toLocaleDateString()} at{' '}
+                              {new Date(event.booking.startDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {upcomingEvents.length > 0 && (
+                  <div className="mt-4 pt-3 border-t border-white/10">
+                    <Link href="/bookings">
+                      <Button variant="outline" size="sm" className="w-full border-white/20 text-white hover:bg-white/10">
+                        View All Bookings
+                      </Button>
+                    </Link>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
