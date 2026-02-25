@@ -81,6 +81,10 @@ const statements = [
     "enable_google_calendar" boolean NOT NULL DEFAULT false,
     "enable_microsoft_teams" boolean NOT NULL DEFAULT false,
     "booking_sync_interval_seconds" integer NOT NULL DEFAULT 60,
+    "nas_root_path" text NOT NULL DEFAULT '/mnt/hybrid-nas/projects',
+    "enable_project_storage" boolean NOT NULL DEFAULT true,
+    "allow_small_file_uploads" boolean NOT NULL DEFAULT true,
+    "small_upload_max_mb" integer NOT NULL DEFAULT 50,
     "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
     "updated_at" timestamp NOT NULL DEFAULT now()
   );
@@ -220,6 +224,128 @@ const statements = [
   );
   `,
   `
+  CREATE TABLE IF NOT EXISTS "projects" (
+    "id" serial PRIMARY KEY,
+    "project_code" text NOT NULL UNIQUE,
+    "booking_id" integer NOT NULL UNIQUE REFERENCES "bookings"("id") ON DELETE CASCADE,
+    "customer_id" integer NOT NULL REFERENCES "customers"("id") ON DELETE CASCADE,
+    "service_type" text NOT NULL DEFAULT 'video_production',
+    "title" text NOT NULL,
+    "description" text,
+    "status" text NOT NULL DEFAULT 'yet_to_start',
+    "current_stage" text NOT NULL DEFAULT 'booking_confirmed',
+    "priority" text NOT NULL DEFAULT 'normal',
+    "start_date" timestamp,
+    "due_date" timestamp,
+    "completed_at" timestamp,
+    "cancelled_at" timestamp,
+    "created_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "project_stage_progress" (
+    "id" serial PRIMARY KEY,
+    "project_id" integer NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+    "stage_key" text NOT NULL,
+    "stage_label" text NOT NULL,
+    "stage_order" integer NOT NULL,
+    "state" text NOT NULL DEFAULT 'pending',
+    "started_at" timestamp,
+    "completed_at" timestamp,
+    "owner_user_id" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "notes" text,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_stage_progress_project_stage_unique"
+  ON "project_stage_progress" ("project_id", "stage_key");
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "project_tasks" (
+    "id" serial PRIMARY KEY,
+    "project_id" integer NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+    "stage_key" text NOT NULL,
+    "title" text NOT NULL,
+    "is_required" boolean NOT NULL DEFAULT true,
+    "is_done" boolean NOT NULL DEFAULT false,
+    "done_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "done_at" timestamp,
+    "sort_order" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "project_assets" (
+    "id" serial PRIMARY KEY,
+    "project_id" integer NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+    "stage_key" text NOT NULL,
+    "asset_type" text NOT NULL DEFAULT 'raw',
+    "storage_mode" text NOT NULL DEFAULT 'nas_path',
+    "nas_relative_path" text,
+    "file_name" text NOT NULL,
+    "mime_type" text,
+    "size_bytes" integer,
+    "checksum" text,
+    "version_tag" text,
+    "is_delivery_asset" boolean NOT NULL DEFAULT false,
+    "uploaded_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "project_deliveries" (
+    "id" serial PRIMARY KEY,
+    "project_id" integer NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+    "delivery_version" integer NOT NULL DEFAULT 1,
+    "title" text NOT NULL,
+    "delivery_path_or_link" text NOT NULL,
+    "notes" text,
+    "sent_at" timestamp,
+    "sent_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "client_status" text NOT NULL DEFAULT 'sent',
+    "approved_at" timestamp,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_deliveries_project_version_unique"
+  ON "project_deliveries" ("project_id", "delivery_version");
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "project_activity" (
+    "id" serial PRIMARY KEY,
+    "project_id" integer NOT NULL REFERENCES "projects"("id") ON DELETE CASCADE,
+    "actor_user_id" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "event_type" text NOT NULL,
+    "message" text NOT NULL,
+    "payload" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "integration_connections" (
+    "id" serial PRIMARY KEY,
+    "provider" text NOT NULL UNIQUE,
+    "is_connected" boolean NOT NULL DEFAULT false,
+    "account_email" text,
+    "external_account_id" text,
+    "access_token_encrypted" text,
+    "refresh_token_encrypted" text,
+    "expires_at" timestamp,
+    "scopes" text,
+    "metadata_json" text,
+    "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
   ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "enable_google_calendar" boolean NOT NULL DEFAULT false;
   `,
@@ -230,6 +356,22 @@ const statements = [
   `
   ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "booking_sync_interval_seconds" integer NOT NULL DEFAULT 60;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "nas_root_path" text NOT NULL DEFAULT '/mnt/hybrid-nas/projects';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "enable_project_storage" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "allow_small_file_uploads" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "small_upload_max_mb" integer NOT NULL DEFAULT 50;
   `,
   `
   ALTER TABLE "inventory_items"
@@ -265,6 +407,147 @@ const statements = [
   UPDATE "bookings"
   SET "completed_at" = COALESCE("completed_at", "checked_out_at", "updated_at")
   WHERE "status" = 'completed' AND "completed_at" IS NULL;
+  `,
+  `
+  INSERT INTO "projects" (
+    "project_code",
+    "booking_id",
+    "customer_id",
+    "service_type",
+    "title",
+    "description",
+    "status",
+    "current_stage",
+    "start_date",
+    "due_date",
+    "completed_at",
+    "cancelled_at",
+    "created_at",
+    "updated_at"
+  )
+  SELECT
+    CONCAT('PRJ-', LPAD(b."id"::text, 6, '0')) AS "project_code",
+    b."id" AS "booking_id",
+    b."customer_id",
+    CASE
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%photo%' THEN 'photography'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%event%' THEN 'event_coverage'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%social%' THEN 'social_content'
+      ELSE 'video_production'
+    END AS "service_type",
+    CONCAT(COALESCE(c."name", 'Customer'), ' Project #', b."id") AS "title",
+    b."notes" AS "description",
+    CASE
+      WHEN b."status" = 'completed' THEN 'completed'
+      WHEN b."status" = 'cancelled' THEN 'cancelled'
+      WHEN b."status" IN ('confirmed', 'in_progress') THEN 'pending'
+      ELSE 'yet_to_start'
+    END AS "status",
+    CASE
+      WHEN b."status" IN ('completed', 'cancelled') THEN 'closure'
+      WHEN b."status" IN ('confirmed', 'in_progress') THEN 'booking_confirmed'
+      ELSE 'booking_confirmed'
+    END AS "current_stage",
+    b."start_date",
+    b."end_date",
+    CASE WHEN b."status" = 'completed' THEN COALESCE(b."completed_at", b."updated_at") ELSE NULL END,
+    CASE WHEN b."status" = 'cancelled' THEN b."updated_at" ELSE NULL END,
+    b."created_at",
+    b."updated_at"
+  FROM "bookings" b
+  LEFT JOIN "customers" c ON c."id" = b."customer_id"
+  LEFT JOIN "projects" p ON p."booking_id" = b."id"
+  WHERE p."id" IS NULL;
+  `,
+  `
+  INSERT INTO "project_stage_progress" (
+    "project_id",
+    "stage_key",
+    "stage_label",
+    "stage_order",
+    "state",
+    "started_at",
+    "completed_at",
+    "created_at",
+    "updated_at"
+  )
+  SELECT
+    p."id",
+    stage."stage_key",
+    stage."stage_label",
+    stage."stage_order",
+    CASE
+      WHEN p."status" = 'completed' THEN 'done'
+      WHEN p."status" = 'cancelled' THEN CASE WHEN stage."stage_order" <= 1 THEN 'done' ELSE 'skipped' END
+      WHEN p."status" = 'pending' THEN CASE WHEN stage."stage_order" = 1 THEN 'in_progress' ELSE 'pending' END
+      ELSE 'pending'
+    END AS "state",
+    CASE
+      WHEN p."status" IN ('pending', 'completed') AND stage."stage_order" = 1
+        THEN COALESCE(p."start_date", p."created_at")
+      ELSE NULL
+    END AS "started_at",
+    CASE
+      WHEN p."status" = 'completed' THEN COALESCE(p."completed_at", p."updated_at")
+      WHEN p."status" = 'cancelled' AND stage."stage_order" <= 1 THEN COALESCE(p."cancelled_at", p."updated_at")
+      ELSE NULL
+    END AS "completed_at",
+    now(),
+    now()
+  FROM "projects" p
+  CROSS JOIN (
+    VALUES
+      (1, 'booking_confirmed', 'Booking Confirmed'),
+      (2, 'pre_production', 'Pre-Production'),
+      (3, 'shoot_production', 'Shoot / Production'),
+      (4, 'ingest_backup', 'Ingest & Backup'),
+      (5, 'editing_post', 'Editing / Post'),
+      (6, 'internal_review', 'Internal Review'),
+      (7, 'client_review', 'Client Review'),
+      (8, 'final_delivery', 'Final Delivery'),
+      (9, 'closure', 'Closure')
+  ) AS stage("stage_order", "stage_key", "stage_label")
+  LEFT JOIN "project_stage_progress" psp
+    ON psp."project_id" = p."id"
+   AND psp."stage_key" = stage."stage_key"
+  WHERE psp."id" IS NULL;
+  `,
+  `
+  INSERT INTO "project_tasks" (
+    "project_id",
+    "stage_key",
+    "title",
+    "is_required",
+    "sort_order",
+    "created_at",
+    "updated_at"
+  )
+  SELECT
+    p."id",
+    task."stage_key",
+    task."title",
+    true,
+    task."sort_order",
+    now(),
+    now()
+  FROM "projects" p
+  CROSS JOIN (
+    VALUES
+      ('booking_confirmed', 'Confirm booking scope, crew, and schedule', 1),
+      ('pre_production', 'Finalize concept, script, and shot list', 2),
+      ('shoot_production', 'Capture media according to production plan', 3),
+      ('ingest_backup', 'Ingest and backup all captured media', 4),
+      ('editing_post', 'Prepare first editable cut / selection', 5),
+      ('internal_review', 'Complete internal QA and revision pass', 6),
+      ('client_review', 'Share review copy and collect feedback', 7),
+      ('final_delivery', 'Publish approved delivery package', 8),
+      ('closure', 'Close project and archive records', 9)
+  ) AS task("stage_key", "title", "sort_order")
+  LEFT JOIN "project_tasks" pt
+    ON pt."project_id" = p."id"
+   AND pt."stage_key" = task."stage_key"
+   AND pt."title" = task."title"
+  WHERE pt."id" IS NULL;
   `,
   `
   CREATE TABLE IF NOT EXISTS "payments" (

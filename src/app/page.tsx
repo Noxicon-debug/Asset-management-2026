@@ -6,7 +6,7 @@ import { useSession } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, ArrowRight, CheckCircle, Shield, Cloud } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, ArrowRight, CheckCircle, Shield, Cloud, FolderKanban } from 'lucide-react';
 import Link from 'next/link';
 
 export default function Home() {
@@ -129,6 +129,31 @@ export default function Home() {
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
                     Microsoft Teams meetings
+                  </li>
+                </ul>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 hover:shadow-lg transition-shadow">
+              <CardContent className="pt-6">
+                <FolderKanban className="h-12 w-12 mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Project Storage</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    One booking to one project workspace
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    NAS-linked media metadata + uploads
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Delivery package and approval loop
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Full production workflow stages
                   </li>
                 </ul>
               </CardContent>

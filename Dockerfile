@@ -24,7 +24,7 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/node_modules ./node_modules
-RUN mkdir -p /app/public/uploads
+RUN mkdir -p /app/public/uploads /mnt/hybrid-nas/projects
 
 # Optionally drop privileges (uncomment if desired)
 # RUN groupadd -r nodejs && useradd -r -g nodejs nextjs

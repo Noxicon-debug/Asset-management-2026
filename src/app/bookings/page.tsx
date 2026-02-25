@@ -47,6 +47,14 @@ type BookingRecord = {
     createdAt: string;
     updatedAt: string;
   };
+  project: {
+    id: number;
+    bookingId: number;
+    projectCode: string;
+    title: string;
+    status: string;
+    currentStage: string;
+  } | null;
   customer: {
     id: number;
     name: string;
@@ -736,6 +744,11 @@ export default function BookingOperationsPage() {
                         </div>
                         <p className="text-sm text-white mt-1">{entry.customer?.name || 'Unknown customer'}</p>
                         <p className="text-xs text-white/70 mt-1">{targetName}</p>
+                        {entry.project ? (
+                          <p className="text-xs text-[var(--ms5-green)] mt-1">
+                            Project: {entry.project.projectCode}
+                          </p>
+                        ) : null}
                         <p className="text-xs text-white/50 mt-1">
                           {new Date(entry.booking.startDate).toLocaleString()}
                         </p>
@@ -758,7 +771,17 @@ export default function BookingOperationsPage() {
                   <Card className="bg-black/40 backdrop-blur-md border-white/10">
                     <CardHeader>
                       <CardTitle className="text-white flex items-center justify-between gap-3">
-                        <span>Booking #{selectedBooking.booking.id}</span>
+                        <span className="flex items-center gap-2">
+                          Booking #{selectedBooking.booking.id}
+                          {selectedBooking.project ? (
+                            <Link
+                              href={`/projects`}
+                              className="text-xs underline text-[var(--ms5-green)]"
+                            >
+                              {selectedBooking.project.projectCode}
+                            </Link>
+                          ) : null}
+                        </span>
                         <Badge variant="secondary">{statusLabels[selectedBooking.booking.status]}</Badge>
                       </CardTitle>
                     </CardHeader>

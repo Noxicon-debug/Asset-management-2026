@@ -21,6 +21,10 @@ import {
   shouldReleaseOnTransition,
   shouldReserveOnTransition,
 } from '@/lib/booking-ops';
+import {
+  ensureProjectForBooking,
+  syncProjectFromBookingStatus,
+} from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const parseRequestedStatus = (input: unknown): BookingLifecycleStatus | null => {
@@ -116,6 +120,18 @@ export async function PUT(
         message: `Booking status changed: ${previousStatus} -> ${nextStatus}`,
         data: { previousStatus, nextStatus },
       });
+    });
+
+    if (nextStatus !== 'draft') {
+      await ensureProjectForBooking({
+        bookingId,
+        actorUserId: authCheck.currentUser.id,
+      });
+    }
+    await syncProjectFromBookingStatus({
+      bookingId,
+      bookingStatus: nextStatus,
+      actorUserId: authCheck.currentUser.id,
     });
 
     const [payload] = await hydrateBookings([bookingId]);

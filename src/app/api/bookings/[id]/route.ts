@@ -22,6 +22,10 @@ import {
   shouldReserveOnTransition,
 } from '@/lib/booking-ops';
 import { deleteProviderEvent, upsertProviderEvent } from '@/lib/booking-integrations';
+import {
+  ensureProjectForBooking,
+  syncProjectFromBookingStatus,
+} from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const parseRequestedStatus = (input: unknown): BookingLifecycleStatus | null => {
@@ -172,6 +176,18 @@ export async function PUT(
           endDate: endDate.toISOString(),
         },
       });
+    });
+
+    if (nextStatus !== 'draft') {
+      await ensureProjectForBooking({
+        bookingId,
+        actorUserId: authCheck.currentUser.id,
+      });
+    }
+    await syncProjectFromBookingStatus({
+      bookingId,
+      bookingStatus: nextStatus,
+      actorUserId: authCheck.currentUser.id,
     });
 
     // Sync external artifacts after commit.

@@ -32,6 +32,10 @@ type EditableSettingsForm = {
   enableGoogleCalendar: boolean;
   enableMicrosoftTeams: boolean;
   bookingSyncIntervalSeconds: number;
+  nasRootPath: string;
+  enableProjectStorage: boolean;
+  allowSmallFileUploads: boolean;
+  smallUploadMaxMb: number;
 };
 
 export default function SettingsPage() {
@@ -42,6 +46,21 @@ export default function SettingsPage() {
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [roleLoading, setRoleLoading] = useState(true);
   const [testingProvider, setTestingProvider] = useState<'google' | 'microsoft' | null>(null);
+  const [providerStatus, setProviderStatus] = useState<{
+    google: {
+      isConnected: boolean;
+      accountEmail: string | null;
+      expiresAt: string | null;
+    };
+    microsoft: {
+      isConnected: boolean;
+      accountEmail: string | null;
+      expiresAt: string | null;
+    };
+  }>({
+    google: { isConnected: false, accountEmail: null, expiresAt: null },
+    microsoft: { isConnected: false, accountEmail: null, expiresAt: null },
+  });
   const [form, setForm] = useState<EditableSettingsForm>({
     appName: settings.appName,
     appTagline: settings.appTagline,
@@ -62,6 +81,10 @@ export default function SettingsPage() {
     enableGoogleCalendar: settings.enableGoogleCalendar,
     enableMicrosoftTeams: settings.enableMicrosoftTeams,
     bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
+    nasRootPath: settings.nasRootPath,
+    enableProjectStorage: settings.enableProjectStorage,
+    allowSmallFileUploads: settings.allowSmallFileUploads,
+    smallUploadMaxMb: settings.smallUploadMaxMb,
   });
 
   const canEdit = role === 'admin';
@@ -87,6 +110,10 @@ export default function SettingsPage() {
       enableGoogleCalendar: settings.enableGoogleCalendar,
       enableMicrosoftTeams: settings.enableMicrosoftTeams,
       bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
+      nasRootPath: settings.nasRootPath,
+      enableProjectStorage: settings.enableProjectStorage,
+      allowSmallFileUploads: settings.allowSmallFileUploads,
+      smallUploadMaxMb: settings.smallUploadMaxMb,
     });
   }, [settings]);
 
@@ -95,6 +122,28 @@ export default function SettingsPage() {
       router.push('/login?next=%2Fsettings');
     }
   }, [isPending, session, router]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const integrationProvider = params.get('integration');
+    const integrationStatus = params.get('status');
+    const integrationError = params.get('error');
+
+    if (integrationProvider && integrationStatus) {
+      if (integrationStatus === 'connected') {
+        toast.success(
+          `${integrationProvider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} connected`
+        );
+      } else if (integrationStatus === 'failed') {
+        toast.error(
+          integrationError
+            ? `Connection failed: ${integrationError}`
+            : 'Integration connection failed'
+        );
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const fetchRole = async () => {
@@ -123,6 +172,39 @@ export default function SettingsPage() {
 
     fetchRole();
   }, [session]);
+
+  useEffect(() => {
+    const fetchProviderStatus = async () => {
+      if (!session?.user) return;
+      try {
+        const [googleRes, microsoftRes] = await Promise.all([
+          fetch('/api/integrations/google/status'),
+          fetch('/api/integrations/microsoft/status'),
+        ]);
+        if (!googleRes.ok || !microsoftRes.ok) return;
+        const [google, microsoft] = await Promise.all([
+          googleRes.json(),
+          microsoftRes.json(),
+        ]);
+        setProviderStatus({
+          google: {
+            isConnected: !!google?.isConnected,
+            accountEmail: google?.accountEmail || null,
+            expiresAt: google?.expiresAt || null,
+          },
+          microsoft: {
+            isConnected: !!microsoft?.isConnected,
+            accountEmail: microsoft?.accountEmail || null,
+            expiresAt: microsoft?.expiresAt || null,
+          },
+        });
+      } catch (error) {
+        console.error(error);
+      }
+    };
+
+    fetchProviderStatus();
+  }, [session, role]);
 
   const setField = <K extends keyof EditableSettingsForm>(
     key: K,
@@ -167,7 +249,11 @@ export default function SettingsPage() {
       form.dateFormat !== settings.dateFormat ||
       form.enableGoogleCalendar !== settings.enableGoogleCalendar ||
       form.enableMicrosoftTeams !== settings.enableMicrosoftTeams ||
-      form.bookingSyncIntervalSeconds !== settings.bookingSyncIntervalSeconds,
+      form.bookingSyncIntervalSeconds !== settings.bookingSyncIntervalSeconds ||
+      form.nasRootPath !== settings.nasRootPath ||
+      form.enableProjectStorage !== settings.enableProjectStorage ||
+      form.allowSmallFileUploads !== settings.allowSmallFileUploads ||
+      form.smallUploadMaxMb !== settings.smallUploadMaxMb,
     [form, settings]
   );
 
@@ -194,6 +280,10 @@ export default function SettingsPage() {
       enableGoogleCalendar: form.enableGoogleCalendar,
       enableMicrosoftTeams: form.enableMicrosoftTeams,
       bookingSyncIntervalSeconds: form.bookingSyncIntervalSeconds,
+      nasRootPath: form.nasRootPath,
+      enableProjectStorage: form.enableProjectStorage,
+      allowSmallFileUploads: form.allowSmallFileUploads,
+      smallUploadMaxMb: form.smallUploadMaxMb,
     });
 
     if (!result.ok) {
@@ -222,6 +312,54 @@ export default function SettingsPage() {
       toast.error((error as Error).message || 'Provider test failed');
     } finally {
       setTestingProvider(null);
+    }
+  };
+
+  const handleConnectProvider = (provider: 'google' | 'microsoft') => {
+    if (!canEdit) return;
+    window.location.href =
+      provider === 'google'
+        ? '/api/integrations/google/connect'
+        : '/api/integrations/microsoft/connect';
+  };
+
+  const handleDisconnectProvider = async (provider: 'google' | 'microsoft') => {
+    if (!canEdit) return;
+    try {
+      const response = await fetch(
+        provider === 'google'
+          ? '/api/integrations/google/disconnect'
+          : '/api/integrations/microsoft/disconnect',
+        { method: 'POST' }
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to disconnect provider');
+      }
+      toast.success(
+        `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} disconnected`
+      );
+      const [googleRes, microsoftRes] = await Promise.all([
+        fetch('/api/integrations/google/status'),
+        fetch('/api/integrations/microsoft/status'),
+      ]);
+      if (googleRes.ok && microsoftRes.ok) {
+        const [google, microsoft] = await Promise.all([googleRes.json(), microsoftRes.json()]);
+        setProviderStatus({
+          google: {
+            isConnected: !!google?.isConnected,
+            accountEmail: google?.accountEmail || null,
+            expiresAt: google?.expiresAt || null,
+          },
+          microsoft: {
+            isConnected: !!microsoft?.isConnected,
+            accountEmail: microsoft?.accountEmail || null,
+            expiresAt: microsoft?.expiresAt || null,
+          },
+        });
+      }
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to disconnect provider');
     }
   };
 
@@ -629,6 +767,144 @@ export default function SettingsPage() {
               >
                 {testingProvider === 'microsoft' ? 'Testing...' : 'Test Microsoft'}
               </Button>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="rounded-md border p-3 space-y-3">
+                <div>
+                  <p className="text-sm font-medium">Google Calendar OAuth</p>
+                  <p className="text-xs text-muted-foreground">
+                    {providerStatus.google.isConnected
+                      ? `Connected as ${providerStatus.google.accountEmail || 'Unknown account'}`
+                      : 'Not connected'}
+                  </p>
+                  {providerStatus.google.expiresAt ? (
+                    <p className="text-xs text-muted-foreground">
+                      Token expires: {new Date(providerStatus.google.expiresAt).toLocaleString()}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canEdit}
+                    onClick={() => handleConnectProvider('google')}
+                  >
+                    {providerStatus.google.isConnected ? 'Reconnect' : 'Connect'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canEdit || !providerStatus.google.isConnected}
+                    onClick={() => handleDisconnectProvider('google')}
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-md border p-3 space-y-3">
+                <div>
+                  <p className="text-sm font-medium">Microsoft Teams OAuth</p>
+                  <p className="text-xs text-muted-foreground">
+                    {providerStatus.microsoft.isConnected
+                      ? `Connected as ${providerStatus.microsoft.accountEmail || 'Unknown account'}`
+                      : 'Not connected'}
+                  </p>
+                  {providerStatus.microsoft.expiresAt ? (
+                    <p className="text-xs text-muted-foreground">
+                      Token expires: {new Date(providerStatus.microsoft.expiresAt).toLocaleString()}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canEdit}
+                    onClick={() => handleConnectProvider('microsoft')}
+                  >
+                    {providerStatus.microsoft.isConnected ? 'Reconnect' : 'Connect'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canEdit || !providerStatus.microsoft.isConnected}
+                    onClick={() => handleDisconnectProvider('microsoft')}
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Project Storage (Hybrid NAS)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor="nas-root-path">NAS Root Path</Label>
+              <Input
+                id="nas-root-path"
+                value={form.nasRootPath}
+                onChange={(event) => setField('nasRootPath', event.target.value)}
+                disabled={!canEdit}
+                placeholder="/mnt/hybrid-nas/projects"
+              />
+              <p className="text-xs text-muted-foreground">
+                Mounted filesystem root used for deterministic project folders.
+              </p>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Project Storage</p>
+                  <p className="text-xs text-muted-foreground">
+                    Provision project workflow and NAS folders from bookings.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.enableProjectStorage}
+                  onChange={(event) => setField('enableProjectStorage', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Allow Small File Uploads</p>
+                  <p className="text-xs text-muted-foreground">
+                    Permit direct upload for docs/previews into project NAS paths.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.allowSmallFileUploads}
+                  onChange={(event) => setField('allowSmallFileUploads', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="small-upload-max-mb">Small Upload Max Size (MB)</Label>
+              <Input
+                id="small-upload-max-mb"
+                type="number"
+                min={1}
+                max={1024}
+                value={form.smallUploadMaxMb}
+                onChange={(event) =>
+                  setField('smallUploadMaxMb', Number(event.target.value) || 1)
+                }
+                disabled={!canEdit}
+              />
             </div>
           </CardContent>
         </Card>

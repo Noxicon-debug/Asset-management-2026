@@ -11,6 +11,7 @@ import {
   recalculateFinalStatusData,
   reserveBookingComponents,
 } from '@/lib/booking-ops';
+import { ensureProjectForBooking, syncProjectFromBookingStatus } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 // Legacy wrapper: check-in => in_progress
@@ -80,6 +81,16 @@ export async function POST(
         eventType: 'booking.checkin',
         message: 'Booking checked in',
       });
+    });
+
+    await ensureProjectForBooking({
+      bookingId,
+      actorUserId: authCheck.currentUser.id,
+    });
+    await syncProjectFromBookingStatus({
+      bookingId,
+      bookingStatus: 'in_progress',
+      actorUserId: authCheck.currentUser.id,
     });
 
     const [payload] = await hydrateBookings([bookingId]);

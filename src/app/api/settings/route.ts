@@ -37,6 +37,10 @@ const ensureSettingsRow = async () => {
       enableGoogleCalendar: DEFAULT_APP_SETTINGS.enableGoogleCalendar,
       enableMicrosoftTeams: DEFAULT_APP_SETTINGS.enableMicrosoftTeams,
       bookingSyncIntervalSeconds: DEFAULT_APP_SETTINGS.bookingSyncIntervalSeconds,
+      nasRootPath: DEFAULT_APP_SETTINGS.nasRootPath,
+      enableProjectStorage: DEFAULT_APP_SETTINGS.enableProjectStorage,
+      allowSmallFileUploads: DEFAULT_APP_SETTINGS.allowSmallFileUploads,
+      smallUploadMaxMb: DEFAULT_APP_SETTINGS.smallUploadMaxMb,
       updatedAt: new Date(),
     })
     .onConflictDoNothing();

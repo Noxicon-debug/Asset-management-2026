@@ -13,6 +13,7 @@ export const config = {
     "/fixed-assets",
     "/consumables",
     "/packages",
+    "/projects",
     "/bookings",
     "/payments",
     "/customers",

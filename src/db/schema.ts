@@ -210,6 +210,153 @@ export const integrationSyncState = pgTable('integration_sync_state', {
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
+// Projects table
+export const projects = pgTable('projects', {
+  id: serial('id').primaryKey(),
+  projectCode: text('project_code').notNull().unique(),
+  bookingId: integer('booking_id')
+    .notNull()
+    .unique()
+    .references(() => bookings.id, { onDelete: 'cascade' }),
+  customerId: integer('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  serviceType: text('service_type').notNull().default('video_production'),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: text('status').notNull().default('yet_to_start'),
+  currentStage: text('current_stage').notNull().default('booking_confirmed'),
+  priority: text('priority').notNull().default('normal'),
+  startDate: timestamp('start_date', { withTimezone: false }),
+  dueDate: timestamp('due_date', { withTimezone: false }),
+  completedAt: timestamp('completed_at', { withTimezone: false }),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: false }),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Project stage progression
+export const projectStageProgress = pgTable(
+  'project_stage_progress',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    stageKey: text('stage_key').notNull(),
+    stageLabel: text('stage_label').notNull(),
+    stageOrder: integer('stage_order').notNull(),
+    state: text('state').notNull().default('pending'), // pending | in_progress | done | skipped
+    startedAt: timestamp('started_at', { withTimezone: false }),
+    completedAt: timestamp('completed_at', { withTimezone: false }),
+    ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+  },
+  (table) => ({
+    projectStageUnique: unique('project_stage_progress_project_stage_unique').on(
+      table.projectId,
+      table.stageKey
+    ),
+  })
+);
+
+// Project checklist/task rows
+export const projectTasks = pgTable('project_tasks', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  stageKey: text('stage_key').notNull(),
+  title: text('title').notNull(),
+  isRequired: boolean('is_required').notNull().default(true),
+  isDone: boolean('is_done').notNull().default(false),
+  doneBy: text('done_by').references(() => user.id, { onDelete: 'set null' }),
+  doneAt: timestamp('done_at', { withTimezone: false }),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// NAS/uploaded media metadata
+export const projectAssets = pgTable('project_assets', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  stageKey: text('stage_key').notNull(),
+  assetType: text('asset_type').notNull().default('raw'), // raw | select | edit | final | doc | preview
+  storageMode: text('storage_mode').notNull().default('nas_path'), // nas_path | uploaded
+  nasRelativePath: text('nas_relative_path'),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type'),
+  sizeBytes: integer('size_bytes'),
+  checksum: text('checksum'),
+  versionTag: text('version_tag'),
+  isDeliveryAsset: boolean('is_delivery_asset').notNull().default(false),
+  uploadedBy: text('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Delivery package and client approval loop
+export const projectDeliveries = pgTable(
+  'project_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    deliveryVersion: integer('delivery_version').notNull().default(1),
+    title: text('title').notNull(),
+    deliveryPathOrLink: text('delivery_path_or_link').notNull(),
+    notes: text('notes'),
+    sentAt: timestamp('sent_at', { withTimezone: false }),
+    sentBy: text('sent_by').references(() => user.id, { onDelete: 'set null' }),
+    clientStatus: text('client_status').notNull().default('sent'), // sent | under_review | revision_requested | approved
+    approvedAt: timestamp('approved_at', { withTimezone: false }),
+    createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+  },
+  (table) => ({
+    projectDeliveryVersionUnique: unique('project_deliveries_project_version_unique').on(
+      table.projectId,
+      table.deliveryVersion
+    ),
+  })
+);
+
+// Project timeline activity
+export const projectActivity = pgTable('project_activity', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  eventType: text('event_type').notNull(),
+  message: text('message').notNull(),
+  payload: text('payload'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Provider OAuth connection state (singleton per provider)
+export const integrationConnections = pgTable('integration_connections', {
+  id: serial('id').primaryKey(),
+  provider: text('provider').notNull().unique(), // google | microsoft
+  isConnected: boolean('is_connected').notNull().default(false),
+  accountEmail: text('account_email'),
+  externalAccountId: text('external_account_id'),
+  accessTokenEncrypted: text('access_token_encrypted'),
+  refreshTokenEncrypted: text('refresh_token_encrypted'),
+  expiresAt: timestamp('expires_at', { withTimezone: false }),
+  scopes: text('scopes'),
+  metadataJson: text('metadata_json'),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
 // Payments table
 export const payments = pgTable('payments', {
   id: serial('id').primaryKey(),
@@ -278,6 +425,10 @@ export const appSettings = pgTable('app_settings', {
   bookingSyncIntervalSeconds: integer('booking_sync_interval_seconds')
     .notNull()
     .default(60),
+  nasRootPath: text('nas_root_path').notNull().default('/mnt/hybrid-nas/projects'),
+  enableProjectStorage: boolean('enable_project_storage').notNull().default(true),
+  allowSmallFileUploads: boolean('allow_small_file_uploads').notNull().default(true),
+  smallUploadMaxMb: integer('small_upload_max_mb').notNull().default(50),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });

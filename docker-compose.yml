@@ -23,10 +23,31 @@ services:
       - .env.docker
     environment:
       - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
+      - SYNC_WORKER_TARGET_URL=http://web:3000
     volumes:
       - uploads-data:/app/public/uploads
+      - nas-data:/mnt/hybrid-nas/projects
+    restart: unless-stopped
+
+  sync:
+    container_name: inventory-sync
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      - db
+      - web
+    env_file:
+      - .env.docker
+    environment:
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
+      - SYNC_WORKER_TARGET_URL=http://web:3000
+    command: npm run sync:worker
+    volumes:
+      - nas-data:/mnt/hybrid-nas/projects
     restart: unless-stopped
 
 volumes:
   db-data:
   uploads-data:
+  nas-data:

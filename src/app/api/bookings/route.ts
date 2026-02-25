@@ -16,9 +16,10 @@ import {
   reserveBookingComponents,
 } from '@/lib/booking-ops';
 import {
-  providerCredentialsAvailable,
+  providerConnectionAvailable,
   upsertProviderEvent,
 } from '@/lib/booking-integrations';
+import { ensureProjectForBooking } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const SETTINGS_ID = 1;
@@ -170,9 +171,9 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (!providerCredentialsAvailable(provider)) {
+      if (!(await providerConnectionAvailable(provider))) {
         return NextResponse.json(
-          { error: `${provider} provider credentials are not configured` },
+          { error: `${provider} provider connection is not configured` },
           { status: 400 }
         );
       }
@@ -233,6 +234,13 @@ export async function POST(request: NextRequest) {
         providers,
       };
     });
+
+    if (status === 'confirmed') {
+      await ensureProjectForBooking({
+        bookingId: txResult.createdId,
+        actorUserId: authCheck.currentUser.id,
+      });
+    }
 
     // External provider link upsert is best-effort after transaction
     if (status === 'confirmed' && txResult.providers.length > 0) {

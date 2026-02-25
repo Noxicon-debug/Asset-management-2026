@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   appSettings,
@@ -7,6 +7,8 @@ import {
   bookingParticipants,
   bookings,
   integrationSyncState,
+  projectActivity,
+  projects,
 } from '@/db/schema';
 import {
   BookingExternalProvider,
@@ -18,7 +20,7 @@ import {
   restoreBookingComponentsAvailability,
 } from '@/lib/booking-ops';
 import {
-  providerCredentialsAvailable,
+  providerConnectionAvailable,
   pullProviderDeltas,
 } from '@/lib/booking-integrations';
 import { requireAuthUser } from '@/lib/route-auth';
@@ -39,8 +41,18 @@ const providerEnabled = (
 
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAuthUser(request);
-    if (!authCheck.ok) return authCheck.response;
+    const workerKey = request.headers.get('x-sync-worker-key');
+    const isWorkerRequest =
+      !!workerKey &&
+      !!process.env.SYNC_WORKER_KEY &&
+      workerKey === process.env.SYNC_WORKER_KEY;
+
+    let actorUserId: string | null = null;
+    if (!isWorkerRequest) {
+      const authCheck = await requireAuthUser(request);
+      if (!authCheck.ok) return authCheck.response;
+      actorUserId = authCheck.currentUser.id;
+    }
 
     const body = await request.json().catch(() => ({}));
     const requestedProviders = parseProviders(body?.providers);
@@ -70,9 +82,9 @@ export async function POST(request: NextRequest) {
           );
           continue;
         }
-        if (!providerCredentialsAvailable(provider)) {
+        if (!(await providerConnectionAvailable(provider))) {
           providerErrors.push(
-            `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} credentials are not configured`
+            `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} connection is not configured`
           );
         }
       }
@@ -85,13 +97,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const enabledProviders = candidates.filter(
-      (provider) =>
-        providerEnabled(provider, {
-          enableGoogleCalendar: !!settings?.enableGoogleCalendar,
-          enableMicrosoftTeams: !!settings?.enableMicrosoftTeams,
-        }) && providerCredentialsAvailable(provider)
-    );
+    const enabledProviders: BookingExternalProvider[] = [];
+    for (const provider of candidates) {
+      const enabled = providerEnabled(provider, {
+        enableGoogleCalendar: !!settings?.enableGoogleCalendar,
+        enableMicrosoftTeams: !!settings?.enableMicrosoftTeams,
+      });
+      if (!enabled) continue;
+      if (!(await providerConnectionAvailable(provider))) continue;
+      enabledProviders.push(provider);
+    }
 
     const syncSummary: Array<{
       provider: BookingExternalProvider;
@@ -160,11 +175,42 @@ export async function POST(request: NextRequest) {
 
               await logActivity(tx, {
                 bookingId: booking.id,
-                actorUserId: authCheck.currentUser.id,
+                actorUserId,
                 eventType: 'booking.synced_cancelled',
                 message: `${provider} event cancelled externally; booking cancelled`,
                 data: { provider, eventId: delta.eventId },
               });
+
+              await tx
+                .update(projects)
+                .set({
+                  status: 'cancelled',
+                  currentStage: 'closure',
+                  cancelledAt: new Date(),
+                  updatedBy: actorUserId,
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(
+                    eq(projects.bookingId, booking.id),
+                    sql`${projects.status} <> 'completed'`
+                  )
+                );
+
+              const [project] = await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(eq(projects.bookingId, booking.id))
+                .limit(1);
+              if (project) {
+                await tx.insert(projectActivity).values({
+                  projectId: project.id,
+                  actorUserId,
+                  eventType: 'project.synced_cancelled',
+                  message: `${provider} cancelled external event; project cancelled`,
+                  payload: JSON.stringify({ provider, eventId: delta.eventId }),
+                });
+              }
             } else if (delta.startDate && delta.endDate) {
               await tx
                 .update(bookings)
@@ -177,7 +223,7 @@ export async function POST(request: NextRequest) {
 
               await logActivity(tx, {
                 bookingId: booking.id,
-                actorUserId: authCheck.currentUser.id,
+                actorUserId,
                 eventType: 'booking.synced_datetime',
                 message: `${provider} event time updated from provider`,
                 data: {
@@ -187,6 +233,16 @@ export async function POST(request: NextRequest) {
                   endDate: delta.endDate.toISOString(),
                 },
               });
+
+              await tx
+                .update(projects)
+                .set({
+                  startDate: delta.startDate,
+                  dueDate: delta.endDate,
+                  updatedBy: actorUserId,
+                  updatedAt: new Date(),
+                })
+                .where(eq(projects.bookingId, booking.id));
             }
 
             if (delta.attendees.length > 0) {

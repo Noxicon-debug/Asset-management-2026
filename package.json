@@ -5,6 +5,7 @@
     "scripts": {
         "dev": "npm run db:bootstrap && next dev --turbopack",
         "db:bootstrap": "node scripts/db-bootstrap.mjs",
+        "sync:worker": "node scripts/sync-worker.mjs",
         "build": "next build",
         "start": "npm run db:bootstrap && next start",
         "lint": "next lint"

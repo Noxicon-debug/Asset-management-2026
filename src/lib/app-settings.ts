@@ -30,6 +30,10 @@ export type AppSettings = {
   enableGoogleCalendar: boolean;
   enableMicrosoftTeams: boolean;
   bookingSyncIntervalSeconds: number;
+  nasRootPath: string;
+  enableProjectStorage: boolean;
+  allowSmallFileUploads: boolean;
+  smallUploadMaxMb: number;
   updatedBy: string | null;
   updatedAt: Date;
 };
@@ -61,6 +65,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   enableGoogleCalendar: false,
   enableMicrosoftTeams: false,
   bookingSyncIntervalSeconds: 60,
+  nasRootPath: '/mnt/hybrid-nas/projects',
+  enableProjectStorage: true,
+  allowSmallFileUploads: true,
+  smallUploadMaxMb: 50,
   updatedBy: null,
   updatedAt: new Date(0),
 };
@@ -109,6 +117,14 @@ const sanitizeText = (value: unknown, fallback: string, maxLength = 200): string
   const trimmed = value.trim();
   if (!trimmed) return fallback;
   return trimmed.slice(0, maxLength);
+};
+
+const sanitizeNasRootPath = (value: unknown, fallback: string): string => {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('/')) return fallback;
+  const collapsed = trimmed.replace(/\/{2,}/g, '/');
+  return collapsed.length > 1 ? collapsed.replace(/\/+$/, '') : collapsed;
 };
 
 export const normalizeAppSettings = (
@@ -163,6 +179,22 @@ export const normalizeAppSettings = (
       : DEFAULT_APP_SETTINGS.bookingSyncIntervalSeconds,
     10,
     3600
+  ),
+  nasRootPath: sanitizeNasRootPath(row?.nasRootPath, DEFAULT_APP_SETTINGS.nasRootPath),
+  enableProjectStorage:
+    typeof row?.enableProjectStorage === 'boolean'
+      ? row.enableProjectStorage
+      : DEFAULT_APP_SETTINGS.enableProjectStorage,
+  allowSmallFileUploads:
+    typeof row?.allowSmallFileUploads === 'boolean'
+      ? row.allowSmallFileUploads
+      : DEFAULT_APP_SETTINGS.allowSmallFileUploads,
+  smallUploadMaxMb: clamp(
+    Number.isFinite(row?.smallUploadMaxMb as number)
+      ? Number(row?.smallUploadMaxMb)
+      : DEFAULT_APP_SETTINGS.smallUploadMaxMb,
+    1,
+    1024
   ),
   updatedBy: row?.updatedBy ?? null,
   updatedAt:
@@ -293,6 +325,40 @@ export const validateSettingsUpdate = (
       errors.push('bookingSyncIntervalSeconds must be a number');
     } else {
       data.bookingSyncIntervalSeconds = clamp(Math.round(numberValue), 10, 3600);
+    }
+  }
+
+  if ('nasRootPath' in raw) {
+    const value = sanitizeNasRootPath(raw.nasRootPath, '');
+    if (!value) {
+      errors.push('nasRootPath must be an absolute path');
+    } else {
+      data.nasRootPath = value;
+    }
+  }
+
+  if ('enableProjectStorage' in raw) {
+    if (typeof raw.enableProjectStorage !== 'boolean') {
+      errors.push('enableProjectStorage must be a boolean');
+    } else {
+      data.enableProjectStorage = raw.enableProjectStorage;
+    }
+  }
+
+  if ('allowSmallFileUploads' in raw) {
+    if (typeof raw.allowSmallFileUploads !== 'boolean') {
+      errors.push('allowSmallFileUploads must be a boolean');
+    } else {
+      data.allowSmallFileUploads = raw.allowSmallFileUploads;
+    }
+  }
+
+  if ('smallUploadMaxMb' in raw) {
+    const numberValue = Number(raw.smallUploadMaxMb);
+    if (!Number.isFinite(numberValue)) {
+      errors.push('smallUploadMaxMb must be a number');
+    } else {
+      data.smallUploadMaxMb = clamp(Math.round(numberValue), 1, 1024);
     }
   }
 

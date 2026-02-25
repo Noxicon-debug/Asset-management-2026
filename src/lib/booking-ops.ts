@@ -10,6 +10,7 @@ import {
   inventoryItems,
   packageItems,
   packages,
+  projects,
 } from '@/db/schema';
 import {
   BookingExternalProvider,
@@ -180,7 +181,14 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
     .map((row) => row.package?.id)
     .filter((value): value is number => typeof value === 'number');
 
-  const [participantsRows, checklistRows, activityRows, externalRows, packageComponentRows] =
+  const [
+    participantsRows,
+    checklistRows,
+    activityRows,
+    externalRows,
+    packageComponentRows,
+    projectRows,
+  ] =
     await Promise.all([
       db.select().from(bookingParticipants).where(inArray(bookingParticipants.bookingId, ids)),
       db.select().from(bookingChecklistItems).where(inArray(bookingChecklistItems.bookingId, ids)),
@@ -205,6 +213,17 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
             .from(packageItems)
             .innerJoin(inventoryItems, eq(packageItems.inventoryItemId, inventoryItems.id))
             .where(inArray(packageItems.packageId, packageIds)),
+      db
+        .select({
+          id: projects.id,
+          bookingId: projects.bookingId,
+          projectCode: projects.projectCode,
+          title: projects.title,
+          status: projects.status,
+          currentStage: projects.currentStage,
+        })
+        .from(projects)
+        .where(inArray(projects.bookingId, ids)),
     ]);
 
   const packageComponentsByPackageId = new Map<
@@ -231,12 +250,14 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
       .filter((entry) => entry.bookingId === row.booking.id)
       .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
     const externalLinks = externalRows.filter((entry) => entry.bookingId === row.booking.id);
+    const project = projectRows.find((entry) => entry.bookingId === row.booking.id) || null;
 
     return {
       booking: row.booking,
       customer: row.customer,
       item: row.item,
       package: row.package,
+      project,
       target:
         row.booking.targetType === 'package'
           ? {

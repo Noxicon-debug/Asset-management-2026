@@ -6,7 +6,7 @@ import { useSession, authClient } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes, FolderKanban } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -711,7 +711,7 @@ export default function DashboardPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-white">
                   <Package className="h-5 w-5 text-[var(--ms5-green)]" />
-                  Inventory Stock Status
+                  Asset & Consumable Stock Status
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -747,7 +747,7 @@ export default function DashboardPage() {
 
                 <div className="pt-2 border-t border-white/10">
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-white/70">Total Inventory:</span>
+                    <span className="text-sm text-white/70">Total Stock Items:</span>
                     <span className="text-lg font-semibold text-white">{stats.totalItems} items</span>
                   </div>
                   <div className="mt-2 h-2 bg-white/10 rounded-full overflow-hidden">
@@ -836,7 +836,7 @@ export default function DashboardPage() {
           {/* Quick Actions */}
           <div className="mb-8">
             <h2 className="text-xl font-semibold mb-4 text-white">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-4">
               <Link href="/fixed-assets">
                 <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
                   <CardContent className="pt-6">
@@ -880,6 +880,18 @@ export default function DashboardPage() {
                     <h3 className="font-semibold mb-2 text-white">Bookings</h3>
                     <p className="text-sm text-white/70">
                       Create bookings, check-in/out, prevent conflicts
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/projects">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <FolderKanban className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Projects</h3>
+                    <p className="text-sm text-white/70">
+                      Drive production workflow, NAS assets, and delivery approvals
                     </p>
                   </CardContent>
                 </Card>

@@ -1,0 +1,960 @@
+"use client";
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, FolderKanban, Loader2, Plus, RefreshCw, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { useSession } from '@/lib/auth-client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+
+type ProjectStatus = 'yet_to_start' | 'pending' | 'completed' | 'cancelled';
+type StageState = 'pending' | 'in_progress' | 'done' | 'skipped';
+type ProjectServiceType =
+  | 'video_production'
+  | 'photography'
+  | 'event_coverage'
+  | 'social_content';
+
+type ProjectListEntry = {
+  project: {
+    id: number;
+    projectCode: string;
+    bookingId: number;
+    title: string;
+    serviceType: ProjectServiceType;
+    status: ProjectStatus;
+    currentStage: string;
+    updatedAt: string;
+  };
+  booking: {
+    id: number;
+    status: string;
+    startDate: string;
+    endDate: string;
+  } | null;
+  customer: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
+};
+
+type ProjectDetail = {
+  project: {
+    id: number;
+    projectCode: string;
+    bookingId: number;
+    customerId: number;
+    title: string;
+    description: string | null;
+    serviceType: ProjectServiceType;
+    status: ProjectStatus;
+    currentStage: string;
+    priority: string;
+    startDate: string | null;
+    dueDate: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  customer: {
+    id: number;
+    name: string;
+    email: string;
+    phone: string | null;
+  } | null;
+  booking: {
+    id: number;
+    status: string;
+    startDate: string;
+    endDate: string;
+  } | null;
+  stages: Array<{
+    id: number;
+    stageKey: string;
+    stageLabel: string;
+    stageOrder: number;
+    state: StageState;
+    startedAt: string | null;
+    completedAt: string | null;
+    notes: string | null;
+  }>;
+  tasks: Array<{
+    id: number;
+    stageKey: string;
+    title: string;
+    isRequired: boolean;
+    isDone: boolean;
+  }>;
+  deliveries: Array<{
+    id: number;
+    deliveryVersion: number;
+    title: string;
+    deliveryPathOrLink: string;
+    clientStatus: 'sent' | 'under_review' | 'revision_requested' | 'approved';
+  }>;
+  activity: Array<{
+    id: number;
+    eventType: string;
+    message: string;
+    createdAt: string;
+  }>;
+};
+
+type AssetRecord = {
+  id: number;
+  stageKey: string;
+  assetType: string;
+  storageMode: string;
+  nasRelativePath: string | null;
+  fileName: string;
+  sizeBytes: number | null;
+  createdAt: string;
+};
+
+type BookingOption = {
+  booking: {
+    id: number;
+    status: string;
+  };
+  customer: {
+    name: string;
+  } | null;
+};
+
+const statusLabel: Record<ProjectStatus, string> = {
+  yet_to_start: 'Yet to Start',
+  pending: 'Pending',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+const statusBadgeClass: Record<ProjectStatus, string> = {
+  yet_to_start: 'bg-slate-700 text-white',
+  pending: 'bg-blue-600 text-white',
+  completed: 'bg-emerald-600 text-white',
+  cancelled: 'bg-rose-700 text-white',
+};
+
+const serviceLabel: Record<ProjectServiceType, string> = {
+  video_production: 'Video Production',
+  photography: 'Photography',
+  event_coverage: 'Event Coverage',
+  social_content: 'Social Content',
+};
+
+export default function ProjectsPage() {
+  const { data: session, isPending } = useSession();
+  const router = useRouter();
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [projectRows, setProjectRows] = useState<ProjectListEntry[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<ProjectDetail | null>(null);
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [filterStatus, setFilterStatus] = useState<'all' | ProjectStatus>('all');
+  const [search, setSearch] = useState('');
+
+  const [bookings, setBookings] = useState<BookingOption[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    bookingId: '',
+    serviceType: 'video_production' as ProjectServiceType,
+    title: '',
+  });
+
+  const [newTask, setNewTask] = useState({ stageKey: 'pre_production', title: '' });
+  const [registerAsset, setRegisterAsset] = useState({
+    stageKey: 'ingest_backup',
+    assetType: 'raw',
+    nasRelativePath: '',
+  });
+  const [uploadAsset, setUploadAsset] = useState({
+    stageKey: 'client_review',
+    assetType: 'doc',
+    file: null as File | null,
+  });
+  const [newDelivery, setNewDelivery] = useState({
+    title: '',
+    deliveryPathOrLink: '',
+    notes: '',
+  });
+  const [stageDraft, setStageDraft] = useState<Record<string, StageState>>({});
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      router.push('/login?next=%2Fprojects');
+    }
+  }, [isPending, router, session]);
+
+  useEffect(() => {
+    if (session?.user) {
+      void fetchAll();
+    }
+  }, [session]);
+
+  useEffect(() => {
+    if (!selectedProjectId && projectRows.length > 0) {
+      setSelectedProjectId(projectRows[0].project.id);
+    }
+  }, [projectRows, selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setDetail(null);
+      setAssets([]);
+      return;
+    }
+    void fetchDetail(selectedProjectId);
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    const nextState: Record<string, StageState> = {};
+    for (const stage of detail?.stages || []) {
+      nextState[stage.stageKey] = stage.state;
+    }
+    setStageDraft(nextState);
+  }, [detail]);
+
+  const fetchAll = async () => {
+    try {
+      setLoading(true);
+      const [projectsRes, bookingsRes] = await Promise.all([
+        fetch('/api/projects'),
+        fetch('/api/bookings'),
+      ]);
+      if (!projectsRes.ok || !bookingsRes.ok) {
+        throw new Error('Failed to load projects');
+      }
+      const [projectsData, bookingsData] = await Promise.all([
+        projectsRes.json(),
+        bookingsRes.json(),
+      ]);
+      setProjectRows(projectsData);
+      setBookings(bookingsData);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to load projects');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchDetail = async (projectId: number) => {
+    try {
+      setRefreshing(true);
+      const [detailRes, assetsRes] = await Promise.all([
+        fetch(`/api/projects/${projectId}`),
+        fetch(`/api/projects/${projectId}/assets`),
+      ]);
+      if (!detailRes.ok || !assetsRes.ok) {
+        throw new Error('Failed to load project details');
+      }
+      const [detailData, assetData] = await Promise.all([
+        detailRes.json(),
+        assetsRes.json(),
+      ]);
+      setDetail(detailData);
+      setAssets(assetData);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to load project details');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const refreshCurrent = async () => {
+    await fetchAll();
+    if (selectedProjectId) {
+      await fetchDetail(selectedProjectId);
+    }
+  };
+
+  const handleCreateProject = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const bookingId = Number(createForm.bookingId);
+    if (!Number.isInteger(bookingId)) {
+      toast.error('Select a booking');
+      return;
+    }
+
+    try {
+      setCreating(true);
+      const response = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookingId,
+          serviceType: createForm.serviceType,
+          title: createForm.title || null,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to create project');
+
+      toast.success('Project created');
+      setCreateOpen(false);
+      setCreateForm({ bookingId: '', serviceType: 'video_production', title: '' });
+      await fetchAll();
+      if (payload?.project?.id) setSelectedProjectId(payload.project.id);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to create project');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleStageUpdate = async (stageKey: string) => {
+    if (!selectedProjectId) return;
+    const state = stageDraft[stageKey];
+    if (!state) return;
+
+    try {
+      const response = await fetch(
+        `/api/projects/${selectedProjectId}/workflow/stages/${stageKey}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state }),
+        }
+      );
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to update stage');
+      toast.success('Stage updated');
+      await refreshCurrent();
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to update stage');
+    }
+  };
+
+  const toggleTask = async (taskId: number, isDone: boolean) => {
+    if (!selectedProjectId) return;
+    try {
+      const response = await fetch(`/api/projects/${selectedProjectId}/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isDone: !isDone }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to update task');
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to update task');
+    }
+  };
+
+  const createTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedProjectId) return;
+    if (!newTask.title.trim()) {
+      toast.error('Task title is required');
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/projects/${selectedProjectId}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newTask),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to create task');
+      toast.success('Task added');
+      setNewTask((previous) => ({ ...previous, title: '' }));
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to add task');
+    }
+  };
+
+  const registerNasAsset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedProjectId) return;
+    try {
+      const response = await fetch(`/api/projects/${selectedProjectId}/assets/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(registerAsset),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to register asset');
+      toast.success('NAS asset registered');
+      setRegisterAsset((previous) => ({ ...previous, nasRelativePath: '' }));
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to register asset');
+    }
+  };
+
+  const uploadSmallAsset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedProjectId || !uploadAsset.file) {
+      toast.error('Choose a file to upload');
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('file', uploadAsset.file);
+      formData.append('stageKey', uploadAsset.stageKey);
+      formData.append('assetType', uploadAsset.assetType);
+
+      const response = await fetch(`/api/projects/${selectedProjectId}/assets/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to upload file');
+
+      toast.success('File uploaded');
+      setUploadAsset((previous) => ({ ...previous, file: null }));
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to upload file');
+    }
+  };
+
+  const createDelivery = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedProjectId) return;
+    if (!newDelivery.title.trim() || !newDelivery.deliveryPathOrLink.trim()) {
+      toast.error('Delivery title and link/path are required');
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/projects/${selectedProjectId}/deliveries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newDelivery),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to create delivery');
+
+      toast.success('Delivery added');
+      setNewDelivery({ title: '', deliveryPathOrLink: '', notes: '' });
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to create delivery');
+    }
+  };
+
+  const updateDeliveryStatus = async (deliveryId: number, clientStatus: string) => {
+    if (!selectedProjectId) return;
+    try {
+      const response = await fetch(
+        `/api/projects/${selectedProjectId}/deliveries/${deliveryId}/status`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientStatus }),
+        }
+      );
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to update delivery status');
+
+      toast.success('Delivery status updated');
+      await fetchDetail(selectedProjectId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to update delivery status');
+    }
+  };
+
+  const filteredProjects = useMemo(() => {
+    return projectRows.filter((entry) => {
+      if (filterStatus !== 'all' && entry.project.status !== filterStatus) return false;
+      if (!search.trim()) return true;
+      const q = search.trim().toLowerCase();
+      return (
+        entry.project.projectCode.toLowerCase().includes(q) ||
+        entry.project.title.toLowerCase().includes(q) ||
+        (entry.customer?.name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [projectRows, filterStatus, search]);
+
+  const statusCounts = useMemo(() => {
+    return {
+      yet_to_start: projectRows.filter((entry) => entry.project.status === 'yet_to_start').length,
+      pending: projectRows.filter((entry) => entry.project.status === 'pending').length,
+      completed: projectRows.filter((entry) => entry.project.status === 'completed').length,
+      cancelled: projectRows.filter((entry) => entry.project.status === 'cancelled').length,
+    };
+  }, [projectRows]);
+
+  if (isPending || loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto" />
+          <p className="mt-3 text-muted-foreground">Loading projects...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session?.user) return null;
+
+  return (
+    <div
+      className="min-h-screen p-4 md:p-8"
+      style={{
+        background:
+          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+      }}
+    >
+      <div className="max-w-7xl mx-auto space-y-4">
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div className="flex-1">
+            <h1 className="text-3xl font-semibold text-white flex items-center gap-2">
+              <FolderKanban className="h-8 w-8 text-[var(--app-accent-color)]" />
+              Projects
+            </h1>
+            <p className="text-white/70">Multimedia workflow from booking to delivery approval.</p>
+          </div>
+          <Button variant="outline" className="border-white/30 text-white" onClick={refreshCurrent}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-[var(--app-accent-color)] hover:opacity-90 text-white">
+                <Plus className="h-4 w-4 mr-2" />
+                New Project
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create Project from Booking</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleCreateProject} className="space-y-3">
+                <div className="grid gap-2">
+                  <Label>Booking</Label>
+                  <select
+                    className="h-10 rounded-md border bg-background px-3"
+                    value={createForm.bookingId}
+                    onChange={(event) =>
+                      setCreateForm((previous) => ({ ...previous, bookingId: event.target.value }))
+                    }
+                    required
+                  >
+                    <option value="">Select booking...</option>
+                    {bookings.map((entry) => (
+                      <option key={entry.booking.id} value={entry.booking.id}>
+                        #{entry.booking.id} - {entry.customer?.name || 'Unknown customer'} ({entry.booking.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Service Template</Label>
+                  <select
+                    className="h-10 rounded-md border bg-background px-3"
+                    value={createForm.serviceType}
+                    onChange={(event) =>
+                      setCreateForm((previous) => ({
+                        ...previous,
+                        serviceType: event.target.value as ProjectServiceType,
+                      }))
+                    }
+                  >
+                    {Object.entries(serviceLabel).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Title (optional override)</Label>
+                  <Input
+                    value={createForm.title}
+                    onChange={(event) =>
+                      setCreateForm((previous) => ({ ...previous, title: event.target.value }))
+                    }
+                    placeholder="Client Campaign Title"
+                  />
+                </div>
+                <Button type="submit" disabled={creating} className="w-full">
+                  {creating ? 'Creating...' : 'Create Project'}
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          {(['yet_to_start', 'pending', 'completed', 'cancelled'] as ProjectStatus[]).map((status) => (
+            <button
+              key={status}
+              type="button"
+              onClick={() => setFilterStatus((previous) => (previous === status ? 'all' : status))}
+              className="rounded-md border border-white/20 bg-black/30 px-3 py-2 text-left"
+            >
+              <p className="text-xs text-white/70">{statusLabel[status]}</p>
+              <p className="text-xl text-white font-semibold">{statusCounts[status]}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid lg:grid-cols-5 gap-4">
+          <Card className="lg:col-span-2 bg-black/40 border-white/10">
+            <CardHeader>
+              <CardTitle className="text-white">Project List</CardTitle>
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by code, title, customer"
+                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+              />
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-[760px] overflow-y-auto">
+              {filteredProjects.length === 0 ? (
+                <div className="text-sm text-white/70 py-8 text-center">No projects found.</div>
+              ) : (
+                filteredProjects.map((entry) => (
+                  <button
+                    key={entry.project.id}
+                    type="button"
+                    onClick={() => setSelectedProjectId(entry.project.id)}
+                    className={`w-full text-left rounded-md border p-3 transition-colors ${
+                      selectedProjectId === entry.project.id
+                        ? 'border-[var(--app-accent-color)] bg-black/60'
+                        : 'border-white/15 hover:bg-black/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-white">{entry.project.projectCode}</p>
+                      <Badge className={statusBadgeClass[entry.project.status]}>
+                        {statusLabel[entry.project.status]}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-white mt-1">{entry.project.title}</p>
+                    <p className="text-xs text-white/65 mt-1">
+                      {entry.customer?.name || 'Unknown customer'} • {serviceLabel[entry.project.serviceType]}
+                    </p>
+                  </button>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="lg:col-span-3 space-y-4">
+            {!detail ? (
+              <Card className="bg-black/40 border-white/10">
+                <CardContent className="py-16 text-center text-white/70">
+                  Select a project to view details.
+                </CardContent>
+              </Card>
+            ) : (
+              <>
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white flex items-center justify-between gap-3">
+                      <div>
+                        <p>{detail.project.projectCode}</p>
+                        <p className="text-sm text-white/70 font-normal mt-1">{detail.project.title}</p>
+                      </div>
+                      <Badge className={statusBadgeClass[detail.project.status]}>
+                        {statusLabel[detail.project.status]}
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid md:grid-cols-2 gap-3 text-sm">
+                    <div className="text-white/80">
+                      <p><span className="text-white/60">Customer:</span> {detail.customer?.name || 'N/A'}</p>
+                      <p><span className="text-white/60">Service:</span> {serviceLabel[detail.project.serviceType]}</p>
+                      <p><span className="text-white/60">Current Stage:</span> {detail.project.currentStage}</p>
+                    </div>
+                    <div className="text-white/80">
+                      <p><span className="text-white/60">Booking:</span> #{detail.project.bookingId}</p>
+                      <p><span className="text-white/60">Booking Status:</span> {detail.booking?.status || 'N/A'}</p>
+                      <p><span className="text-white/60">Due:</span> {detail.project.dueDate ? new Date(detail.project.dueDate).toLocaleString() : 'N/A'}</p>
+                    </div>
+                    {detail.project.description ? (
+                      <p className="text-white/75 md:col-span-2">{detail.project.description}</p>
+                    ) : null}
+                    <div className="md:col-span-2">
+                      <Link href="/bookings" className="text-sm underline text-white/80 hover:text-white">
+                        Open Booking Operations
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white">Workflow Stages</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {detail.stages.map((stage) => (
+                      <div key={stage.id} className="rounded-md border border-white/10 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-white font-medium">{stage.stageOrder}. {stage.stageLabel}</p>
+                            <p className="text-xs text-white/60">{stage.stageKey}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <select
+                              className="h-9 rounded-md border border-white/20 bg-black/60 px-2 text-white text-sm"
+                              value={stageDraft[stage.stageKey] || stage.state}
+                              onChange={(event) =>
+                                setStageDraft((previous) => ({
+                                  ...previous,
+                                  [stage.stageKey]: event.target.value as StageState,
+                                }))
+                              }
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="in_progress">In Progress</option>
+                              <option value="done">Done</option>
+                              <option value="skipped">Skipped</option>
+                            </select>
+                            <Button size="sm" onClick={() => handleStageUpdate(stage.stageKey)}>
+                              Apply
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white">Checklist Tasks</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <form onSubmit={createTask} className="grid md:grid-cols-4 gap-2">
+                      <select
+                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        value={newTask.stageKey}
+                        onChange={(event) => setNewTask((previous) => ({ ...previous, stageKey: event.target.value }))}
+                      >
+                        {detail.stages.map((stage) => (
+                          <option key={stage.id} value={stage.stageKey}>{stage.stageLabel}</option>
+                        ))}
+                      </select>
+                      <Input
+                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        value={newTask.title}
+                        onChange={(event) => setNewTask((previous) => ({ ...previous, title: event.target.value }))}
+                        placeholder="Add task"
+                      />
+                      <Button type="submit">Add Task</Button>
+                    </form>
+
+                    <div className="space-y-1 max-h-56 overflow-y-auto">
+                      {detail.tasks.map((task) => (
+                        <label key={task.id} className="flex items-center gap-2 text-sm text-white/90">
+                          <input
+                            type="checkbox"
+                            checked={task.isDone}
+                            onChange={() => toggleTask(task.id, task.isDone)}
+                          />
+                          <span className={task.isDone ? 'line-through text-white/60' : ''}>{task.title}</span>
+                          <span className="text-xs text-white/50">[{task.stageKey}]</span>
+                        </label>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white">Assets (Hybrid NAS)</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <form onSubmit={registerNasAsset} className="grid md:grid-cols-4 gap-2">
+                      <select
+                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        value={registerAsset.stageKey}
+                        onChange={(event) =>
+                          setRegisterAsset((previous) => ({ ...previous, stageKey: event.target.value }))
+                        }
+                      >
+                        {detail.stages.map((stage) => (
+                          <option key={stage.id} value={stage.stageKey}>{stage.stageLabel}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        value={registerAsset.assetType}
+                        onChange={(event) =>
+                          setRegisterAsset((previous) => ({ ...previous, assetType: event.target.value }))
+                        }
+                      >
+                        <option value="raw">raw</option>
+                        <option value="select">select</option>
+                        <option value="edit">edit</option>
+                        <option value="final">final</option>
+                        <option value="doc">doc</option>
+                        <option value="preview">preview</option>
+                      </select>
+                      <Input
+                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        value={registerAsset.nasRelativePath}
+                        onChange={(event) =>
+                          setRegisterAsset((previous) => ({
+                            ...previous,
+                            nasRelativePath: event.target.value,
+                          }))
+                        }
+                        placeholder="2026/PRJ-2026-000001/raw/clip-a.mov"
+                      />
+                      <Button type="submit" className="md:col-span-4">Register NAS Asset</Button>
+                    </form>
+
+                    <form onSubmit={uploadSmallAsset} className="grid md:grid-cols-4 gap-2">
+                      <select
+                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        value={uploadAsset.stageKey}
+                        onChange={(event) =>
+                          setUploadAsset((previous) => ({ ...previous, stageKey: event.target.value }))
+                        }
+                      >
+                        {detail.stages.map((stage) => (
+                          <option key={stage.id} value={stage.stageKey}>{stage.stageLabel}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        value={uploadAsset.assetType}
+                        onChange={(event) =>
+                          setUploadAsset((previous) => ({ ...previous, assetType: event.target.value }))
+                        }
+                      >
+                        <option value="doc">doc</option>
+                        <option value="preview">preview</option>
+                      </select>
+                      <Input
+                        type="file"
+                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        onChange={(event) =>
+                          setUploadAsset((previous) => ({
+                            ...previous,
+                            file: event.target.files?.[0] || null,
+                          }))
+                        }
+                      />
+                      <Button type="submit" className="md:col-span-4">
+                        <Upload className="h-4 w-4 mr-2" />
+                        Upload Small File
+                      </Button>
+                    </form>
+
+                    <div className="max-h-48 overflow-y-auto space-y-1">
+                      {assets.map((asset) => (
+                        <div key={asset.id} className="text-xs text-white/80 border border-white/10 rounded-md p-2">
+                          <p className="font-medium">{asset.fileName} <span className="text-white/50">({asset.assetType})</span></p>
+                          <p className="text-white/60">{asset.nasRelativePath || '-'} </p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white">Deliveries & Approval Loop</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <form onSubmit={createDelivery} className="grid md:grid-cols-2 gap-2">
+                      <Input
+                        value={newDelivery.title}
+                        onChange={(event) =>
+                          setNewDelivery((previous) => ({ ...previous, title: event.target.value }))
+                        }
+                        placeholder="Delivery title"
+                        className="bg-white/10 border-white/20 text-white"
+                      />
+                      <Input
+                        value={newDelivery.deliveryPathOrLink}
+                        onChange={(event) =>
+                          setNewDelivery((previous) => ({
+                            ...previous,
+                            deliveryPathOrLink: event.target.value,
+                          }))
+                        }
+                        placeholder="NAS path or URL"
+                        className="bg-white/10 border-white/20 text-white"
+                      />
+                      <Textarea
+                        value={newDelivery.notes}
+                        onChange={(event) =>
+                          setNewDelivery((previous) => ({ ...previous, notes: event.target.value }))
+                        }
+                        placeholder="Notes"
+                        rows={2}
+                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                      />
+                      <Button type="submit" className="md:col-span-2">Create Delivery</Button>
+                    </form>
+
+                    <div className="space-y-2">
+                      {detail.deliveries.map((delivery) => (
+                        <div key={delivery.id} className="rounded-md border border-white/10 p-2 text-sm text-white/90">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p>v{delivery.deliveryVersion}: {delivery.title}</p>
+                            <select
+                              className="h-8 rounded-md border border-white/20 bg-black/60 px-2 text-white text-xs"
+                              value={delivery.clientStatus}
+                              onChange={(event) =>
+                                updateDeliveryStatus(delivery.id, event.target.value)
+                              }
+                            >
+                              <option value="sent">sent</option>
+                              <option value="under_review">under_review</option>
+                              <option value="revision_requested">revision_requested</option>
+                              <option value="approved">approved</option>
+                            </select>
+                          </div>
+                          <p className="text-xs text-white/60 mt-1">{delivery.deliveryPathOrLink}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="bg-black/40 border-white/10">
+                  <CardHeader>
+                    <CardTitle className="text-white">Activity Timeline</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 max-h-64 overflow-y-auto">
+                    {detail.activity.map((entry) => (
+                      <div key={entry.id} className="rounded-md border border-white/10 p-2 text-sm text-white/85">
+                        <p>{entry.message}</p>
+                        <p className="text-xs text-white/55 mt-1">
+                          {new Date(entry.createdAt).toLocaleString()} • {entry.eventType}
+                        </p>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

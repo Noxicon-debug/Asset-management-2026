@@ -1,5 +1,9 @@
 import { createSign } from 'crypto';
 import { BookingExternalProvider } from '@/lib/booking-types';
+import {
+  getDecryptedConnectionTokens,
+  updateConnectionAccessToken,
+} from '@/lib/integration-connections';
 
 type ExternalEventAttendee = {
   name?: string | null;
@@ -37,8 +41,14 @@ type ProviderSyncResult = {
   syncedAt: Date;
 };
 
+type ProviderAuthContext = {
+  token: string;
+  mode: 'oauth' | 'service';
+};
+
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar';
+const GOOGLE_DEFAULT_CALENDAR_ID = 'primary';
 const MS_GRAPH_SCOPE = 'https://graph.microsoft.com/.default';
 const MS_TOKEN_ENDPOINT_TEMPLATE = 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token';
 
@@ -64,14 +74,31 @@ const assertFetchOk = async (response: Response, context: string) => {
   throw new Error(`${context} failed (${response.status}): ${body.slice(0, 600)}`);
 };
 
-const hasGoogleCredentials = () =>
+const parseScopes = (scopeString: string | null | undefined) =>
+  (scopeString || '')
+    .split(/[\s,]+/)
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+
+const expiryFromSeconds = (expiresInSeconds: number | undefined | null) => {
+  if (!expiresInSeconds || !Number.isFinite(expiresInSeconds)) return null;
+  return new Date(Date.now() + Math.max(30, Number(expiresInSeconds) - 30) * 1000);
+};
+
+const isTokenActive = (expiresAt: Date | null | undefined) =>
+  !expiresAt || expiresAt.getTime() > Date.now() + 30_000;
+
+const hasGoogleServiceCredentials = () =>
   !!(
     process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
     process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY &&
     process.env.GOOGLE_CALENDAR_ID
   );
 
-const hasMicrosoftCredentials = () =>
+const hasGoogleOAuthClientConfig = () =>
+  !!(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
+
+const hasMicrosoftServiceCredentials = () =>
   !!(
     process.env.MS_TENANT_ID &&
     process.env.MS_CLIENT_ID &&
@@ -79,17 +106,61 @@ const hasMicrosoftCredentials = () =>
     process.env.MS_ORGANIZER_USER_ID
   );
 
+const hasMicrosoftOAuthClientConfig = () =>
+  !!(process.env.MS_TENANT_ID && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET);
+
 export const providerCredentialsAvailable = (provider: BookingExternalProvider) => {
-  if (provider === 'google') return hasGoogleCredentials();
-  return hasMicrosoftCredentials();
+  if (provider === 'google') return hasGoogleServiceCredentials();
+  return hasMicrosoftServiceCredentials();
 };
 
-const getGoogleAccessToken = async () => {
+export const providerConnectionAvailable = async (provider: BookingExternalProvider) => {
+  const oauth = await getDecryptedConnectionTokens(provider).catch(() => null);
+  if (oauth && (oauth.accessToken || oauth.refreshToken)) return true;
+  return providerCredentialsAvailable(provider);
+};
+
+const refreshGoogleOAuthAccessToken = async (refreshToken: string) => {
+  if (!hasGoogleOAuthClientConfig()) {
+    throw new Error('Google OAuth client configuration is missing');
+  }
+
+  const form = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: process.env.GOOGLE_OAUTH_CLIENT_ID as string,
+    client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+  });
+
+  const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  await assertFetchOk(response, 'Google OAuth refresh');
+
+  const body = (await response.json()) as {
+    access_token: string;
+    expires_in?: number;
+    scope?: string;
+  };
+
+  await updateConnectionAccessToken({
+    provider: 'google',
+    accessToken: body.access_token,
+    expiresAt: expiryFromSeconds(body.expires_in),
+    scopes: parseScopes(body.scope),
+  });
+
+  return body.access_token;
+};
+
+const getGoogleServiceAccessToken = async () => {
   if (googleTokenCache && googleTokenCache.expiresAt > Date.now() + 30_000) {
     return googleTokenCache.token;
   }
 
-  if (!hasGoogleCredentials()) {
+  if (!hasGoogleServiceCredentials()) {
     throw new Error('Google Calendar credentials are not configured');
   }
 
@@ -128,22 +199,90 @@ const getGoogleAccessToken = async () => {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
   });
-  await assertFetchOk(response, 'Google auth');
+  await assertFetchOk(response, 'Google service auth');
 
   const body = (await response.json()) as { access_token: string; expires_in: number };
   googleTokenCache = {
     token: body.access_token,
     expiresAt: Date.now() + Math.max(30, body.expires_in - 30) * 1000,
   };
+
   return body.access_token;
 };
 
-const getMicrosoftAccessToken = async () => {
+const getGoogleAuthContext = async (): Promise<ProviderAuthContext> => {
+  const oauth = await getDecryptedConnectionTokens('google').catch(() => null);
+
+  if (oauth?.accessToken && isTokenActive(oauth.expiresAt)) {
+    return { token: oauth.accessToken, mode: 'oauth' };
+  }
+
+  if (oauth?.refreshToken) {
+    const refreshedToken = await refreshGoogleOAuthAccessToken(oauth.refreshToken);
+    return { token: refreshedToken, mode: 'oauth' };
+  }
+
+  const serviceToken = await getGoogleServiceAccessToken();
+  return { token: serviceToken, mode: 'service' };
+};
+
+const getGoogleCalendarId = (mode: ProviderAuthContext['mode']) => {
+  if (process.env.GOOGLE_CALENDAR_ID) {
+    return encodeURIComponent(process.env.GOOGLE_CALENDAR_ID);
+  }
+  if (mode === 'oauth') {
+    return encodeURIComponent(GOOGLE_DEFAULT_CALENDAR_ID);
+  }
+  throw new Error('GOOGLE_CALENDAR_ID is required when using service account credentials');
+};
+
+const refreshMicrosoftOAuthAccessToken = async (refreshToken: string) => {
+  if (!hasMicrosoftOAuthClientConfig()) {
+    throw new Error('Microsoft OAuth client configuration is missing');
+  }
+
+  const tokenUrl = MS_TOKEN_ENDPOINT_TEMPLATE.replace(
+    '{tenant}',
+    process.env.MS_TENANT_ID as string
+  );
+
+  const form = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: process.env.MS_CLIENT_ID as string,
+    client_secret: process.env.MS_CLIENT_SECRET as string,
+    scope: 'offline_access openid profile User.Read Calendars.ReadWrite',
+  });
+
+  const response = await fetch(tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  await assertFetchOk(response, 'Microsoft OAuth refresh');
+
+  const body = (await response.json()) as {
+    access_token: string;
+    expires_in?: number;
+    scope?: string;
+  };
+
+  await updateConnectionAccessToken({
+    provider: 'microsoft',
+    accessToken: body.access_token,
+    expiresAt: expiryFromSeconds(body.expires_in),
+    scopes: parseScopes(body.scope),
+  });
+
+  return body.access_token;
+};
+
+const getMicrosoftServiceAccessToken = async () => {
   if (microsoftTokenCache && microsoftTokenCache.expiresAt > Date.now() + 30_000) {
     return microsoftTokenCache.token;
   }
 
-  if (!hasMicrosoftCredentials()) {
+  if (!hasMicrosoftServiceCredentials()) {
     throw new Error('Microsoft Teams credentials are not configured');
   }
 
@@ -157,19 +296,49 @@ const getMicrosoftAccessToken = async () => {
     client_secret: process.env.MS_CLIENT_SECRET as string,
     scope: MS_GRAPH_SCOPE,
   });
+
   const response = await fetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
   });
-  await assertFetchOk(response, 'Microsoft auth');
+  await assertFetchOk(response, 'Microsoft service auth');
 
   const body = (await response.json()) as { access_token: string; expires_in: number };
   microsoftTokenCache = {
     token: body.access_token,
     expiresAt: Date.now() + Math.max(30, body.expires_in - 30) * 1000,
   };
+
   return body.access_token;
+};
+
+const getMicrosoftAuthContext = async (): Promise<ProviderAuthContext> => {
+  const oauth = await getDecryptedConnectionTokens('microsoft').catch(() => null);
+
+  if (oauth?.accessToken && isTokenActive(oauth.expiresAt)) {
+    return { token: oauth.accessToken, mode: 'oauth' };
+  }
+
+  if (oauth?.refreshToken) {
+    const refreshedToken = await refreshMicrosoftOAuthAccessToken(oauth.refreshToken);
+    return { token: refreshedToken, mode: 'oauth' };
+  }
+
+  const serviceToken = await getMicrosoftServiceAccessToken();
+  return { token: serviceToken, mode: 'service' };
+};
+
+const getMicrosoftEventsBaseUrl = (mode: ProviderAuthContext['mode']) => {
+  if (mode === 'oauth') {
+    return 'https://graph.microsoft.com/v1.0/me/events';
+  }
+  if (!process.env.MS_ORGANIZER_USER_ID) {
+    throw new Error('MS_ORGANIZER_USER_ID is required for service credentials');
+  }
+  return `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(
+    process.env.MS_ORGANIZER_USER_ID
+  )}/events`;
 };
 
 const toGoogleEventPayload = (input: ExternalEventInput) => ({
@@ -218,8 +387,8 @@ const createOrUpdateGoogleEvent = async (
   input: ExternalEventInput,
   eventId?: string | null
 ): Promise<ExternalEventResult> => {
-  const token = await getGoogleAccessToken();
-  const calendarId = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID as string);
+  const auth = await getGoogleAuthContext();
+  const calendarId = getGoogleCalendarId(auth.mode);
   const endpoint = eventId
     ? `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1`
     : `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?conferenceDataVersion=1`;
@@ -227,7 +396,7 @@ const createOrUpdateGoogleEvent = async (
   const response = await fetch(endpoint, {
     method: eventId ? 'PATCH' : 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${auth.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(toGoogleEventPayload(input)),
@@ -256,16 +425,14 @@ const createOrUpdateMicrosoftEvent = async (
   input: ExternalEventInput,
   eventId?: string | null
 ): Promise<ExternalEventResult> => {
-  const token = await getMicrosoftAccessToken();
-  const organizerId = encodeURIComponent(process.env.MS_ORGANIZER_USER_ID as string);
-  const endpoint = eventId
-    ? `https://graph.microsoft.com/v1.0/users/${organizerId}/events/${encodeURIComponent(eventId)}`
-    : `https://graph.microsoft.com/v1.0/users/${organizerId}/events`;
+  const auth = await getMicrosoftAuthContext();
+  const baseUrl = getMicrosoftEventsBaseUrl(auth.mode);
+  const endpoint = eventId ? `${baseUrl}/${encodeURIComponent(eventId)}` : baseUrl;
 
   const response = await fetch(endpoint, {
     method: eventId ? 'PATCH' : 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${auth.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(toMicrosoftEventPayload(input)),
@@ -281,7 +448,7 @@ const createOrUpdateMicrosoftEvent = async (
   if (eventId) {
     const getResponse = await fetch(endpoint, {
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${auth.token}`,
       },
     });
     await assertFetchOk(getResponse, 'Microsoft event read');
@@ -309,12 +476,12 @@ export const upsertProviderEvent = async (
 };
 
 const deleteGoogleEvent = async (eventId: string) => {
-  const token = await getGoogleAccessToken();
-  const calendarId = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID as string);
+  const auth = await getGoogleAuthContext();
+  const calendarId = getGoogleCalendarId(auth.mode);
   const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${encodeURIComponent(eventId)}`;
   const response = await fetch(endpoint, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!(response.ok || response.status === 404)) {
     await assertFetchOk(response, 'Google event delete');
@@ -322,12 +489,11 @@ const deleteGoogleEvent = async (eventId: string) => {
 };
 
 const deleteMicrosoftEvent = async (eventId: string) => {
-  const token = await getMicrosoftAccessToken();
-  const organizerId = encodeURIComponent(process.env.MS_ORGANIZER_USER_ID as string);
-  const endpoint = `https://graph.microsoft.com/v1.0/users/${organizerId}/events/${encodeURIComponent(eventId)}`;
+  const auth = await getMicrosoftAuthContext();
+  const endpoint = `${getMicrosoftEventsBaseUrl(auth.mode)}/${encodeURIComponent(eventId)}`;
   const response = await fetch(endpoint, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!(response.ok || response.status === 404)) {
     await assertFetchOk(response, 'Microsoft event delete');
@@ -343,8 +509,8 @@ export const deleteProviderEvent = async (
 };
 
 const syncGoogleEvents = async (cursor: string | null, since: Date): Promise<ProviderSyncResult> => {
-  const token = await getGoogleAccessToken();
-  const calendarId = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID as string);
+  const auth = await getGoogleAuthContext();
+  const calendarId = getGoogleCalendarId(auth.mode);
   const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events`);
   url.searchParams.set('singleEvents', 'true');
   url.searchParams.set('showDeleted', 'true');
@@ -355,10 +521,9 @@ const syncGoogleEvents = async (cursor: string | null, since: Date): Promise<Pro
   }
 
   const response = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
 
-  // sync token expired; restart with updatedMin
   if (response.status === 410) {
     return syncGoogleEvents(null, since);
   }
@@ -408,14 +573,13 @@ const syncMicrosoftEvents = async (
   _cursor: string | null,
   since: Date
 ): Promise<ProviderSyncResult> => {
-  const token = await getMicrosoftAccessToken();
-  const organizerId = encodeURIComponent(process.env.MS_ORGANIZER_USER_ID as string);
-  const url = new URL(`https://graph.microsoft.com/v1.0/users/${organizerId}/events`);
+  const auth = await getMicrosoftAuthContext();
+  const url = new URL(getMicrosoftEventsBaseUrl(auth.mode));
   url.searchParams.set('$select', 'id,subject,start,end,isCancelled,attendees,webLink,onlineMeeting,lastModifiedDateTime');
   url.searchParams.set('$filter', `lastModifiedDateTime ge ${since.toISOString()}`);
 
   const response = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
   await assertFetchOk(response, 'Microsoft sync');
 

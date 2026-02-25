@@ -13,6 +13,7 @@ import {
   shouldConsumeOnTransition,
   shouldReleaseOnTransition,
 } from '@/lib/booking-ops';
+import { ensureProjectForBooking, syncProjectFromBookingStatus } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 // Legacy wrapper: check-out => completed + completion handling
@@ -87,6 +88,16 @@ export async function POST(
         eventType: 'booking.checkout',
         message: 'Booking checked out and completed',
       });
+    });
+
+    await ensureProjectForBooking({
+      bookingId,
+      actorUserId: authCheck.currentUser.id,
+    });
+    await syncProjectFromBookingStatus({
+      bookingId,
+      bookingStatus: 'completed',
+      actorUserId: authCheck.currentUser.id,
     });
 
     const [payload] = await hydrateBookings([bookingId]);
