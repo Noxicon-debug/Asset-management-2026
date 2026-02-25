@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { payments, bookings, customers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { requireAuthUser } from '@/lib/route-auth';
 
 // GET all payments
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const allPayments = await db.select({
       payment: payments,
       booking: bookings,
@@ -25,6 +29,9 @@ export async function GET() {
 // POST create new payment/invoice
 export async function POST(request: NextRequest) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const body = await request.json();
     const { bookingId, customerId, amount, method } = body;
 

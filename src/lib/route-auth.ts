@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { user } from '@/db/schema';
+import { appSettings, user } from '@/db/schema';
 import { getCurrentUser } from '@/lib/auth';
 
 export type AuthenticatedUser = {
@@ -9,6 +9,67 @@ export type AuthenticatedUser = {
   name: string;
   email: string;
   role: string;
+};
+
+const SETTINGS_ID = 1;
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+const isWorkerBypass = (request: NextRequest) => {
+  const workerKey = request.headers.get('x-sync-worker-key');
+  return (
+    !!workerKey &&
+    !!process.env.SYNC_WORKER_KEY &&
+    workerKey === process.env.SYNC_WORKER_KEY
+  );
+};
+
+const loadOperationalFlags = async () => {
+  const [settings] = await db
+    .select({
+      readOnlyMode: appSettings.readOnlyMode,
+      maintenanceMode: appSettings.maintenanceMode,
+    })
+    .from(appSettings)
+    .where(eq(appSettings.id, SETTINGS_ID))
+    .limit(1);
+
+  return {
+    readOnlyMode: !!settings?.readOnlyMode,
+    maintenanceMode: !!settings?.maintenanceMode,
+  };
+};
+
+const writeBlockedResponse = (flags: { readOnlyMode: boolean; maintenanceMode: boolean }) =>
+  NextResponse.json(
+    {
+      error: flags.readOnlyMode
+        ? 'System is in read-only mode'
+        : 'System is in maintenance mode',
+      code: 'WRITE_BLOCKED',
+    },
+    { status: 503 }
+  );
+
+export const enforceGlobalWriteMode = async (
+  request: NextRequest
+): Promise<{ ok: true } | { ok: false; response: NextResponse }> => {
+  if (!MUTATING_METHODS.has(request.method.toUpperCase())) {
+    return { ok: true };
+  }
+
+  if (isWorkerBypass(request)) {
+    return { ok: true };
+  }
+
+  const flags = await loadOperationalFlags();
+  if (!flags.readOnlyMode && !flags.maintenanceMode) {
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    response: writeBlockedResponse(flags),
+  };
 };
 
 export const requireAuthUser = async (
@@ -44,6 +105,16 @@ export const requireAuthUser = async (
       ok: false,
       response: NextResponse.json({ error: 'User not found' }, { status: 404 }),
     };
+  }
+
+  if (MUTATING_METHODS.has(request.method.toUpperCase()) && !isWorkerBypass(request)) {
+    const flags = await loadOperationalFlags();
+    if ((flags.readOnlyMode || flags.maintenanceMode) && currentUser.role !== 'admin') {
+      return {
+        ok: false,
+        response: writeBlockedResponse(flags),
+      };
+    }
   }
 
   return { ok: true, currentUser };

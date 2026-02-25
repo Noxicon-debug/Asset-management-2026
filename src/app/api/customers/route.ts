@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { customers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { requireAuthUser } from '@/lib/route-auth';
 
 // GET all customers
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const allCustomers = await db.select().from(customers);
     return NextResponse.json(allCustomers);
   } catch (error) {
@@ -17,6 +21,9 @@ export async function GET() {
 // POST create new customer
 export async function POST(request: NextRequest) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const body = await request.json();
     const { name, email, phone, address } = body;
 

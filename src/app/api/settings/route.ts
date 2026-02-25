@@ -4,8 +4,8 @@ import { db } from '@/db';
 import { appSettings } from '@/db/schema';
 import {
   AppSettings,
-  DEFAULT_APP_SETTINGS,
   normalizeAppSettings,
+  toAdminSettingsResponse,
   toPublicSettingsResponse,
   validateSettingsUpdate,
 } from '@/lib/app-settings';
@@ -18,29 +18,6 @@ const ensureSettingsRow = async () => {
     .insert(appSettings)
     .values({
       id: SETTINGS_ID,
-      appName: DEFAULT_APP_SETTINGS.appName,
-      appTagline: DEFAULT_APP_SETTINGS.appTagline,
-      logoUrl: DEFAULT_APP_SETTINGS.logoUrl,
-      faviconUrl: DEFAULT_APP_SETTINGS.faviconUrl,
-      themeMode: DEFAULT_APP_SETTINGS.themeMode,
-      accentColor: DEFAULT_APP_SETTINGS.accentColor,
-      backgroundMode: DEFAULT_APP_SETTINGS.backgroundMode,
-      backgroundImageUrl: DEFAULT_APP_SETTINGS.backgroundImageUrl,
-      backgroundGradientFrom: DEFAULT_APP_SETTINGS.backgroundGradientFrom,
-      backgroundGradientTo: DEFAULT_APP_SETTINGS.backgroundGradientTo,
-      backgroundOverlayOpacity: DEFAULT_APP_SETTINGS.backgroundOverlayOpacity,
-      density: DEFAULT_APP_SETTINGS.density,
-      radius: DEFAULT_APP_SETTINGS.radius,
-      locale: DEFAULT_APP_SETTINGS.locale,
-      timezone: DEFAULT_APP_SETTINGS.timezone,
-      dateFormat: DEFAULT_APP_SETTINGS.dateFormat,
-      enableGoogleCalendar: DEFAULT_APP_SETTINGS.enableGoogleCalendar,
-      enableMicrosoftTeams: DEFAULT_APP_SETTINGS.enableMicrosoftTeams,
-      bookingSyncIntervalSeconds: DEFAULT_APP_SETTINGS.bookingSyncIntervalSeconds,
-      nasRootPath: DEFAULT_APP_SETTINGS.nasRootPath,
-      enableProjectStorage: DEFAULT_APP_SETTINGS.enableProjectStorage,
-      allowSmallFileUploads: DEFAULT_APP_SETTINGS.allowSmallFileUploads,
-      smallUploadMaxMb: DEFAULT_APP_SETTINGS.smallUploadMaxMb,
       updatedAt: new Date(),
     })
     .onConflictDoNothing();
@@ -97,7 +74,7 @@ export async function PUT(request: NextRequest) {
       .returning();
 
     return NextResponse.json(
-      toPublicSettingsResponse(normalizeAppSettings(updated)),
+      toAdminSettingsResponse(normalizeAppSettings(updated)),
       { status: 200 }
     );
   } catch (error) {

@@ -36,6 +36,36 @@ type EditableSettingsForm = {
   enableProjectStorage: boolean;
   allowSmallFileUploads: boolean;
   smallUploadMaxMb: number;
+  deploymentMode: 'standalone' | 'cloud_hub' | 'onprem_edge';
+  instanceId: string;
+  instanceName: string;
+  hybridSyncEnabled: boolean;
+  hybridSyncHubUrl: string;
+  hybridSyncIntervalSeconds: number;
+  hybridSyncBatchSize: number;
+  hybridSyncTimeoutSeconds: number;
+  hybridSyncMaxRetries: number;
+  hybridSyncBackoffSeconds: number;
+  hybridSyncPushEnabled: boolean;
+  hybridSyncPullEnabled: boolean;
+  hybridSyncIncludeSettings: boolean;
+  hybridSyncIncludeSmallUploads: boolean;
+  hybridSyncSmallUploadMaxMb: number;
+  maintenanceMode: boolean;
+  readOnlyMode: boolean;
+  maintenanceBanner: string;
+  activityRetentionDays: number;
+  conflictRetentionDays: number;
+  tombstoneRetentionDays: number;
+};
+
+type HybridPeer = {
+  id: number;
+  nodeId: string;
+  displayName: string;
+  enabled: boolean;
+  lastSeenAt: string | null;
+  updatedAt: string | null;
 };
 
 export default function SettingsPage() {
@@ -61,6 +91,30 @@ export default function SettingsPage() {
     google: { isConnected: false, accountEmail: null, expiresAt: null },
     microsoft: { isConnected: false, accountEmail: null, expiresAt: null },
   });
+  const [hybridStatus, setHybridStatus] = useState<{
+    pendingFileQueue: number;
+    conflictCount: number;
+    stateUpdatedAt: string | null;
+    lastSuccessAt: string | null;
+    lastFailureAt: string | null;
+    lastError: string | null;
+  }>({
+    pendingFileQueue: 0,
+    conflictCount: 0,
+    stateUpdatedAt: null,
+    lastSuccessAt: null,
+    lastFailureAt: null,
+    lastError: null,
+  });
+  const [runningHybridSync, setRunningHybridSync] = useState(false);
+  const [savingHybridCredentials, setSavingHybridCredentials] = useState(false);
+  const [hybridApiKeyInput, setHybridApiKeyInput] = useState('');
+  const [hybridPeerNodeIdInput, setHybridPeerNodeIdInput] = useState('');
+  const [hybridPeers, setHybridPeers] = useState<HybridPeer[]>([]);
+  const [hybridPeersLoading, setHybridPeersLoading] = useState(false);
+  const [newPeerNodeId, setNewPeerNodeId] = useState('');
+  const [newPeerDisplayName, setNewPeerDisplayName] = useState('');
+  const [issuedPeerKey, setIssuedPeerKey] = useState<string | null>(null);
   const [form, setForm] = useState<EditableSettingsForm>({
     appName: settings.appName,
     appTagline: settings.appTagline,
@@ -85,6 +139,27 @@ export default function SettingsPage() {
     enableProjectStorage: settings.enableProjectStorage,
     allowSmallFileUploads: settings.allowSmallFileUploads,
     smallUploadMaxMb: settings.smallUploadMaxMb,
+    deploymentMode: settings.deploymentMode,
+    instanceId: settings.instanceId,
+    instanceName: settings.instanceName,
+    hybridSyncEnabled: settings.hybridSyncEnabled,
+    hybridSyncHubUrl: settings.hybridSyncHubUrl || '',
+    hybridSyncIntervalSeconds: settings.hybridSyncIntervalSeconds,
+    hybridSyncBatchSize: settings.hybridSyncBatchSize,
+    hybridSyncTimeoutSeconds: settings.hybridSyncTimeoutSeconds,
+    hybridSyncMaxRetries: settings.hybridSyncMaxRetries,
+    hybridSyncBackoffSeconds: settings.hybridSyncBackoffSeconds,
+    hybridSyncPushEnabled: settings.hybridSyncPushEnabled,
+    hybridSyncPullEnabled: settings.hybridSyncPullEnabled,
+    hybridSyncIncludeSettings: settings.hybridSyncIncludeSettings,
+    hybridSyncIncludeSmallUploads: settings.hybridSyncIncludeSmallUploads,
+    hybridSyncSmallUploadMaxMb: settings.hybridSyncSmallUploadMaxMb,
+    maintenanceMode: settings.maintenanceMode,
+    readOnlyMode: settings.readOnlyMode,
+    maintenanceBanner: settings.maintenanceBanner,
+    activityRetentionDays: settings.activityRetentionDays,
+    conflictRetentionDays: settings.conflictRetentionDays,
+    tombstoneRetentionDays: settings.tombstoneRetentionDays,
   });
 
   const canEdit = role === 'admin';
@@ -114,6 +189,27 @@ export default function SettingsPage() {
       enableProjectStorage: settings.enableProjectStorage,
       allowSmallFileUploads: settings.allowSmallFileUploads,
       smallUploadMaxMb: settings.smallUploadMaxMb,
+      deploymentMode: settings.deploymentMode,
+      instanceId: settings.instanceId,
+      instanceName: settings.instanceName,
+      hybridSyncEnabled: settings.hybridSyncEnabled,
+      hybridSyncHubUrl: settings.hybridSyncHubUrl || '',
+      hybridSyncIntervalSeconds: settings.hybridSyncIntervalSeconds,
+      hybridSyncBatchSize: settings.hybridSyncBatchSize,
+      hybridSyncTimeoutSeconds: settings.hybridSyncTimeoutSeconds,
+      hybridSyncMaxRetries: settings.hybridSyncMaxRetries,
+      hybridSyncBackoffSeconds: settings.hybridSyncBackoffSeconds,
+      hybridSyncPushEnabled: settings.hybridSyncPushEnabled,
+      hybridSyncPullEnabled: settings.hybridSyncPullEnabled,
+      hybridSyncIncludeSettings: settings.hybridSyncIncludeSettings,
+      hybridSyncIncludeSmallUploads: settings.hybridSyncIncludeSmallUploads,
+      hybridSyncSmallUploadMaxMb: settings.hybridSyncSmallUploadMaxMb,
+      maintenanceMode: settings.maintenanceMode,
+      readOnlyMode: settings.readOnlyMode,
+      maintenanceBanner: settings.maintenanceBanner,
+      activityRetentionDays: settings.activityRetentionDays,
+      conflictRetentionDays: settings.conflictRetentionDays,
+      tombstoneRetentionDays: settings.tombstoneRetentionDays,
     });
   }, [settings]);
 
@@ -206,6 +302,68 @@ export default function SettingsPage() {
     fetchProviderStatus();
   }, [session, role]);
 
+  useEffect(() => {
+    const fetchHybridStatus = async () => {
+      if (!session?.user) return;
+      try {
+        const response = await fetch('/api/hybrid-sync/status');
+        if (!response.ok) return;
+        const payload = await response.json();
+        const firstState = Array.isArray(payload?.states) ? payload.states[0] : null;
+        setHybridStatus({
+          pendingFileQueue: Number(payload?.pendingFileQueue || 0),
+          conflictCount: Number(payload?.conflictCount || 0),
+          stateUpdatedAt: firstState?.updatedAt || null,
+          lastSuccessAt: firstState?.lastSuccessAt || null,
+          lastFailureAt: firstState?.lastFailureAt || null,
+          lastError: firstState?.lastError || null,
+        });
+      } catch (error) {
+        console.error(error);
+      }
+    };
+
+    fetchHybridStatus();
+  }, [session, role, runningHybridSync]);
+
+  useEffect(() => {
+    const fetchHybridPeers = async () => {
+      if (!session?.user || role !== 'admin') {
+        setHybridPeers([]);
+        return;
+      }
+
+      try {
+        setHybridPeersLoading(true);
+        const response = await fetch('/api/hybrid-sync/peers');
+        if (!response.ok) return;
+        const payload = await response.json();
+        const peers = Array.isArray(payload) ? payload : [];
+        setHybridPeers(
+          peers.map((item) => ({
+            id: Number(item.id),
+            nodeId: typeof item.nodeId === 'string' ? item.nodeId : '',
+            displayName:
+              typeof item.displayName === 'string' && item.displayName.trim()
+                ? item.displayName
+                : typeof item.nodeId === 'string'
+                  ? item.nodeId
+                  : '',
+            enabled: !!item.enabled,
+            lastSeenAt: typeof item.lastSeenAt === 'string' ? item.lastSeenAt : null,
+            updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : null,
+          }))
+        );
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setHybridPeersLoading(false);
+      }
+    };
+
+    fetchHybridPeers();
+  }, [session, role]);
+
   const setField = <K extends keyof EditableSettingsForm>(
     key: K,
     value: EditableSettingsForm[K]
@@ -253,7 +411,28 @@ export default function SettingsPage() {
       form.nasRootPath !== settings.nasRootPath ||
       form.enableProjectStorage !== settings.enableProjectStorage ||
       form.allowSmallFileUploads !== settings.allowSmallFileUploads ||
-      form.smallUploadMaxMb !== settings.smallUploadMaxMb,
+      form.smallUploadMaxMb !== settings.smallUploadMaxMb ||
+      form.deploymentMode !== settings.deploymentMode ||
+      form.instanceId !== settings.instanceId ||
+      form.instanceName !== settings.instanceName ||
+      form.hybridSyncEnabled !== settings.hybridSyncEnabled ||
+      form.hybridSyncHubUrl !== (settings.hybridSyncHubUrl || '') ||
+      form.hybridSyncIntervalSeconds !== settings.hybridSyncIntervalSeconds ||
+      form.hybridSyncBatchSize !== settings.hybridSyncBatchSize ||
+      form.hybridSyncTimeoutSeconds !== settings.hybridSyncTimeoutSeconds ||
+      form.hybridSyncMaxRetries !== settings.hybridSyncMaxRetries ||
+      form.hybridSyncBackoffSeconds !== settings.hybridSyncBackoffSeconds ||
+      form.hybridSyncPushEnabled !== settings.hybridSyncPushEnabled ||
+      form.hybridSyncPullEnabled !== settings.hybridSyncPullEnabled ||
+      form.hybridSyncIncludeSettings !== settings.hybridSyncIncludeSettings ||
+      form.hybridSyncIncludeSmallUploads !== settings.hybridSyncIncludeSmallUploads ||
+      form.hybridSyncSmallUploadMaxMb !== settings.hybridSyncSmallUploadMaxMb ||
+      form.maintenanceMode !== settings.maintenanceMode ||
+      form.readOnlyMode !== settings.readOnlyMode ||
+      form.maintenanceBanner !== settings.maintenanceBanner ||
+      form.activityRetentionDays !== settings.activityRetentionDays ||
+      form.conflictRetentionDays !== settings.conflictRetentionDays ||
+      form.tombstoneRetentionDays !== settings.tombstoneRetentionDays,
     [form, settings]
   );
 
@@ -284,6 +463,27 @@ export default function SettingsPage() {
       enableProjectStorage: form.enableProjectStorage,
       allowSmallFileUploads: form.allowSmallFileUploads,
       smallUploadMaxMb: form.smallUploadMaxMb,
+      deploymentMode: form.deploymentMode,
+      instanceId: form.instanceId,
+      instanceName: form.instanceName,
+      hybridSyncEnabled: form.hybridSyncEnabled,
+      hybridSyncHubUrl: form.hybridSyncHubUrl || null,
+      hybridSyncIntervalSeconds: form.hybridSyncIntervalSeconds,
+      hybridSyncBatchSize: form.hybridSyncBatchSize,
+      hybridSyncTimeoutSeconds: form.hybridSyncTimeoutSeconds,
+      hybridSyncMaxRetries: form.hybridSyncMaxRetries,
+      hybridSyncBackoffSeconds: form.hybridSyncBackoffSeconds,
+      hybridSyncPushEnabled: form.hybridSyncPushEnabled,
+      hybridSyncPullEnabled: form.hybridSyncPullEnabled,
+      hybridSyncIncludeSettings: form.hybridSyncIncludeSettings,
+      hybridSyncIncludeSmallUploads: form.hybridSyncIncludeSmallUploads,
+      hybridSyncSmallUploadMaxMb: form.hybridSyncSmallUploadMaxMb,
+      maintenanceMode: form.maintenanceMode,
+      readOnlyMode: form.readOnlyMode,
+      maintenanceBanner: form.maintenanceBanner,
+      activityRetentionDays: form.activityRetentionDays,
+      conflictRetentionDays: form.conflictRetentionDays,
+      tombstoneRetentionDays: form.tombstoneRetentionDays,
     });
 
     if (!result.ok) {
@@ -291,6 +491,150 @@ export default function SettingsPage() {
       return;
     }
     toast.success('Settings updated');
+  };
+
+  const handleHybridSyncRun = async () => {
+    try {
+      setRunningHybridSync(true);
+      const response = await fetch('/api/hybrid-sync/run', { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to run hybrid sync');
+      }
+      toast.success('Hybrid sync cycle completed');
+    } catch (error) {
+      toast.error((error as Error).message || 'Hybrid sync failed');
+    } finally {
+      setRunningHybridSync(false);
+    }
+  };
+
+  const handleSaveHybridCredentials = async () => {
+    if (!canEdit) return;
+    if (
+      !form.hybridSyncHubUrl.trim() ||
+      !hybridPeerNodeIdInput.trim() ||
+      !hybridApiKeyInput.trim()
+    ) {
+      toast.error('Hub URL, cloud peer node id, and API key are required');
+      return;
+    }
+
+    try {
+      setSavingHybridCredentials(true);
+      const response = await fetch('/api/settings/admin/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hubUrl: form.hybridSyncHubUrl,
+          peerNodeId: hybridPeerNodeIdInput,
+          apiKey: hybridApiKeyInput,
+          enabled: form.hybridSyncEnabled,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to save hybrid credentials');
+      }
+      setHybridApiKeyInput('');
+      toast.success('Hybrid credentials stored');
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to save credentials');
+    } finally {
+      setSavingHybridCredentials(false);
+    }
+  };
+
+  const handleCreateHybridPeer = async () => {
+    if (!canEdit) return;
+    if (!newPeerNodeId.trim()) {
+      toast.error('Peer node id is required');
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/hybrid-sync/peers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nodeId: newPeerNodeId.trim(),
+          displayName: newPeerDisplayName.trim() || undefined,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to create peer');
+      }
+
+      setHybridPeers((previous) => [
+        ...previous,
+        {
+          id: Number(payload.id),
+          nodeId: String(payload.nodeId || ''),
+          displayName: String(payload.displayName || payload.nodeId || ''),
+          enabled: !!payload.enabled,
+          lastSeenAt: null,
+          updatedAt: null,
+        },
+      ]);
+      setNewPeerNodeId('');
+      setNewPeerDisplayName('');
+      setIssuedPeerKey(typeof payload.apiKey === 'string' ? payload.apiKey : null);
+      toast.success('Hybrid peer created');
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to create peer');
+    }
+  };
+
+  const handleToggleHybridPeer = async (peerId: number, enabled: boolean) => {
+    if (!canEdit) return;
+    try {
+      const response = await fetch(`/api/hybrid-sync/peers/${peerId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to update peer');
+      }
+
+      setHybridPeers((previous) =>
+        previous.map((peer) =>
+          peer.id === peerId
+            ? {
+                ...peer,
+                enabled: !!payload.enabled,
+                displayName: payload.displayName || peer.displayName,
+                lastSeenAt:
+                  typeof payload.lastSeenAt === 'string' ? payload.lastSeenAt : peer.lastSeenAt,
+                updatedAt:
+                  typeof payload.updatedAt === 'string' ? payload.updatedAt : peer.updatedAt,
+              }
+            : peer
+        )
+      );
+      toast.success(`Peer ${enabled ? 'enabled' : 'disabled'}`);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to update peer');
+    }
+  };
+
+  const handleRotateHybridPeerKey = async (peerId: number) => {
+    if (!canEdit) return;
+    try {
+      const response = await fetch(`/api/hybrid-sync/peers/${peerId}/rotate-key`, {
+        method: 'POST',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to rotate key');
+      }
+      setIssuedPeerKey(typeof payload.apiKey === 'string' ? payload.apiKey : null);
+      toast.success('Peer key rotated');
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to rotate key');
+    }
   };
 
   const handleProviderTest = async (provider: 'google' | 'microsoft') => {
@@ -905,6 +1249,502 @@ export default function SettingsPage() {
                 }
                 disabled={!canEdit}
               />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Deployment & Hybrid Sync</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="deployment-mode">Deployment Mode</Label>
+                <select
+                  id="deployment-mode"
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                  value={form.deploymentMode}
+                  onChange={(event) =>
+                    setField(
+                      'deploymentMode',
+                      event.target.value as EditableSettingsForm['deploymentMode']
+                    )
+                  }
+                  disabled={!canEdit}
+                >
+                  <option value="standalone">Standalone</option>
+                  <option value="cloud_hub">Cloud Hub</option>
+                  <option value="onprem_edge">On-Prem Edge</option>
+                </select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="instance-id">Instance ID</Label>
+                <Input
+                  id="instance-id"
+                  value={form.instanceId}
+                  onChange={(event) => setField('instanceId', event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="edge-001"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="instance-name">Instance Name</Label>
+                <Input
+                  id="instance-name"
+                  value={form.instanceName}
+                  onChange={(event) => setField('instanceName', event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="Lagos On-Prem"
+                />
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Hybrid Sync</p>
+                  <p className="text-xs text-muted-foreground">
+                    Enable bi-directional cloud/on-prem synchronization worker.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.hybridSyncEnabled}
+                  onChange={(event) => setField('hybridSyncEnabled', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Include Settings in Sync</p>
+                  <p className="text-xs text-muted-foreground">
+                    Replicate non-sensitive global settings between deployments.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.hybridSyncIncludeSettings}
+                  onChange={(event) =>
+                    setField('hybridSyncIncludeSettings', event.target.checked)
+                  }
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Push Enabled</p>
+                  <p className="text-xs text-muted-foreground">
+                    Allow this instance to push local changes to cloud hub.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.hybridSyncPushEnabled}
+                  onChange={(event) => setField('hybridSyncPushEnabled', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Pull Enabled</p>
+                  <p className="text-xs text-muted-foreground">
+                    Allow this instance to pull remote changes from cloud hub.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.hybridSyncPullEnabled}
+                  onChange={(event) => setField('hybridSyncPullEnabled', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="hybrid-hub-url">Cloud Hub URL (edge mode)</Label>
+              <Input
+                id="hybrid-hub-url"
+                value={form.hybridSyncHubUrl}
+                onChange={(event) => setField('hybridSyncHubUrl', event.target.value)}
+                disabled={!canEdit}
+                placeholder="https://cloud.example.com"
+              />
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-interval">Interval (s)</Label>
+                <Input
+                  id="hybrid-interval"
+                  type="number"
+                  min={10}
+                  max={3600}
+                  value={form.hybridSyncIntervalSeconds}
+                  onChange={(event) =>
+                    setField('hybridSyncIntervalSeconds', Number(event.target.value) || 10)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-batch-size">Batch Size</Label>
+                <Input
+                  id="hybrid-batch-size"
+                  type="number"
+                  min={10}
+                  max={2000}
+                  value={form.hybridSyncBatchSize}
+                  onChange={(event) =>
+                    setField('hybridSyncBatchSize', Number(event.target.value) || 10)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-timeout">Timeout (s)</Label>
+                <Input
+                  id="hybrid-timeout"
+                  type="number"
+                  min={5}
+                  max={300}
+                  value={form.hybridSyncTimeoutSeconds}
+                  onChange={(event) =>
+                    setField('hybridSyncTimeoutSeconds', Number(event.target.value) || 5)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-retries">Max Retries</Label>
+                <Input
+                  id="hybrid-retries"
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={form.hybridSyncMaxRetries}
+                  onChange={(event) =>
+                    setField('hybridSyncMaxRetries', Number(event.target.value) || 0)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-backoff">Backoff (s)</Label>
+                <Input
+                  id="hybrid-backoff"
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={form.hybridSyncBackoffSeconds}
+                  onChange={(event) =>
+                    setField('hybridSyncBackoffSeconds', Number(event.target.value) || 1)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="hybrid-small-max">Small Sync File Max (MB)</Label>
+                <Input
+                  id="hybrid-small-max"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={form.hybridSyncSmallUploadMaxMb}
+                  onChange={(event) =>
+                    setField('hybridSyncSmallUploadMaxMb', Number(event.target.value) || 1)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Include Small Uploaded Files</p>
+                  <p className="text-xs text-muted-foreground">
+                    Attach docs/previews to hybrid sync payloads.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.hybridSyncIncludeSmallUploads}
+                  onChange={(event) =>
+                    setField('hybridSyncIncludeSmallUploads', event.target.checked)
+                  }
+                  disabled={!canEdit}
+                />
+              </label>
+              <div className="rounded-md border p-3 space-y-2">
+                <p className="text-sm font-medium">Manual Sync Run</p>
+                <p className="text-xs text-muted-foreground">
+                  Trigger a full hybrid push/pull cycle immediately.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleHybridSyncRun}
+                  disabled={!canEdit || runningHybridSync}
+                >
+                  {runningHybridSync ? 'Running...' : 'Run Hybrid Sync'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-md border p-3 space-y-3">
+              <p className="text-sm font-medium">Edge Credential Setup</p>
+              <p className="text-xs text-muted-foreground">
+                Stores encrypted edge credentials used for HMAC-authenticated sync calls.
+              </p>
+              <div className="grid md:grid-cols-2 gap-3">
+                <Input
+                  value={hybridPeerNodeIdInput}
+                  onChange={(event) => setHybridPeerNodeIdInput(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="Cloud peer node id"
+                />
+                <Input
+                  value={hybridApiKeyInput}
+                  onChange={(event) => setHybridApiKeyInput(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="Cloud-issued API key"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleSaveHybridCredentials}
+                disabled={!canEdit || savingHybridCredentials}
+              >
+                {savingHybridCredentials ? 'Saving...' : 'Save Hybrid Credentials'}
+              </Button>
+            </div>
+
+            <div className="rounded-md border p-3 space-y-3">
+              <p className="text-sm font-medium">Cloud Hub Peer Registry</p>
+              <p className="text-xs text-muted-foreground">
+                Create and manage trusted edge peers for cloud sync endpoints.
+              </p>
+
+              <div className="grid md:grid-cols-3 gap-3">
+                <Input
+                  value={newPeerNodeId}
+                  onChange={(event) => setNewPeerNodeId(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="new-edge-node-id"
+                />
+                <Input
+                  value={newPeerDisplayName}
+                  onChange={(event) => setNewPeerDisplayName(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="Display name (optional)"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCreateHybridPeer}
+                  disabled={!canEdit}
+                >
+                  Add Peer
+                </Button>
+              </div>
+
+              {issuedPeerKey ? (
+                <div className="rounded border bg-muted/40 p-2 text-xs">
+                  <p className="font-medium mb-1">Latest Issued Peer Key</p>
+                  <p className="break-all font-mono">{issuedPeerKey}</p>
+                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                {hybridPeersLoading ? (
+                  <p className="text-xs text-muted-foreground">Loading peers...</p>
+                ) : hybridPeers.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No peers configured.</p>
+                ) : (
+                  hybridPeers.map((peer) => (
+                    <div
+                      key={peer.id}
+                      className="rounded border p-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">
+                          {peer.displayName} <span className="text-muted-foreground">({peer.nodeId})</span>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Status: {peer.enabled ? 'enabled' : 'disabled'} | Last seen:{' '}
+                          {peer.lastSeenAt ? new Date(peer.lastSeenAt).toLocaleString() : 'never'}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleToggleHybridPeer(peer.id, !peer.enabled)}
+                          disabled={!canEdit}
+                        >
+                          {peer.enabled ? 'Disable' : 'Enable'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleRotateHybridPeerKey(peer.id)}
+                          disabled={!canEdit}
+                        >
+                          Rotate Key
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Security & Access</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Maintenance Mode</p>
+                  <p className="text-xs text-muted-foreground">
+                    Show maintenance banner globally and signal temporary degraded operation.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.maintenanceMode}
+                  onChange={(event) => setField('maintenanceMode', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Read-Only Mode</p>
+                  <p className="text-xs text-muted-foreground">
+                    Block non-admin write operations across the API.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.readOnlyMode}
+                  onChange={(event) => setField('readOnlyMode', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="maintenance-banner">Maintenance Banner</Label>
+              <Textarea
+                id="maintenance-banner"
+                rows={2}
+                value={form.maintenanceBanner}
+                onChange={(event) => setField('maintenanceBanner', event.target.value)}
+                disabled={!canEdit}
+                placeholder="Scheduled maintenance in progress..."
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Data Retention & System Health</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="activity-retention">Activity Retention (days)</Label>
+                <Input
+                  id="activity-retention"
+                  type="number"
+                  min={7}
+                  max={3650}
+                  value={form.activityRetentionDays}
+                  onChange={(event) =>
+                    setField('activityRetentionDays', Number(event.target.value) || 7)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="conflict-retention">Conflict Retention (days)</Label>
+                <Input
+                  id="conflict-retention"
+                  type="number"
+                  min={7}
+                  max={3650}
+                  value={form.conflictRetentionDays}
+                  onChange={(event) =>
+                    setField('conflictRetentionDays', Number(event.target.value) || 7)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="tombstone-retention">Tombstone Retention (days)</Label>
+                <Input
+                  id="tombstone-retention"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={form.tombstoneRetentionDays}
+                  onChange={(event) =>
+                    setField('tombstoneRetentionDays', Number(event.target.value) || 1)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-md border p-3 space-y-1 text-sm">
+              <p className="font-medium">Hybrid Sync Health</p>
+              <p className="text-muted-foreground">
+                Pending file queue: <span className="font-medium">{hybridStatus.pendingFileQueue}</span>
+              </p>
+              <p className="text-muted-foreground">
+                Conflict count: <span className="font-medium">{hybridStatus.conflictCount}</span>
+              </p>
+              <p className="text-muted-foreground">
+                Last success:{' '}
+                <span className="font-medium">
+                  {hybridStatus.lastSuccessAt
+                    ? new Date(hybridStatus.lastSuccessAt).toLocaleString()
+                    : 'N/A'}
+                </span>
+              </p>
+              <p className="text-muted-foreground">
+                Last failure:{' '}
+                <span className="font-medium">
+                  {hybridStatus.lastFailureAt
+                    ? new Date(hybridStatus.lastFailureAt).toLocaleString()
+                    : 'N/A'}
+                </span>
+              </p>
+              <p className="text-muted-foreground">
+                Last state update:{' '}
+                <span className="font-medium">
+                  {hybridStatus.stateUpdatedAt
+                    ? new Date(hybridStatus.stateUpdatedAt).toLocaleString()
+                    : 'N/A'}
+                </span>
+              </p>
+              {hybridStatus.lastError ? (
+                <p className="text-red-600 dark:text-red-400">Last error: {hybridStatus.lastError}</p>
+              ) : null}
             </div>
           </CardContent>
         </Card>

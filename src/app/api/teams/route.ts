@@ -2,14 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { teams, user } from '@/db/schema';
 import { eq, like, and } from 'drizzle-orm';
-import { getCurrentUser } from '@/lib/auth';
+import { requireAuthUser } from '@/lib/route-auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const currentUser = await getCurrentUser(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -57,7 +55,7 @@ export async function GET(request: NextRequest) {
     const offset = parseInt(searchParams.get('offset') ?? '0');
     const search = searchParams.get('search');
 
-    let query = db.select({
+    const baseQuery = db.select({
       id: teams.id,
       name: teams.name,
       description: teams.description,
@@ -74,9 +72,9 @@ export async function GET(request: NextRequest) {
       .from(teams)
       .leftJoin(user, eq(teams.createdBy, user.id));
 
-    if (search) {
-      query = query.where(like(teams.name, `%${search}%`));
-    }
+    const query = search
+      ? baseQuery.where(like(teams.name, `%${search}%`))
+      : baseQuery;
 
     const results = await query.limit(limit).offset(offset);
 
@@ -91,10 +89,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const currentUser = await getCurrentUser(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+    const currentUser = authCheck.currentUser;
 
     const body = await request.json();
     
@@ -142,10 +139,9 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const currentUser = await getCurrentUser(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+    const currentUser = authCheck.currentUser;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -233,10 +229,9 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const currentUser = await getCurrentUser(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+    const currentUser = authCheck.currentUser;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

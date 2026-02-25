@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { pgTable, serial, text, integer, boolean, timestamp, unique } from 'drizzle-orm/pg-core';
 
 // Auth tables for better-auth
@@ -59,6 +60,7 @@ export const verification = pgTable('verification', {
 // Customers table
 export const customers = pgTable('customers', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   name: text('name').notNull(),
   email: text('email').notNull(),
   phone: text('phone'),
@@ -70,6 +72,7 @@ export const customers = pgTable('customers', {
 // Inventory items table
 export const inventoryItems = pgTable('inventory_items', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   name: text('name').notNull(),
   description: text('description'),
   barcode: text('barcode').unique(),
@@ -87,6 +90,7 @@ export const inventoryItems = pgTable('inventory_items', {
 // Packages table
 export const packages = pgTable('packages', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   name: text('name').notNull(),
   description: text('description'),
   status: text('status').notNull().default('active'),
@@ -99,6 +103,7 @@ export const packageItems = pgTable(
   'package_items',
   {
     id: serial('id').primaryKey(),
+    syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
     packageId: integer('package_id')
       .notNull()
       .references(() => packages.id, { onDelete: 'cascade' }),
@@ -119,6 +124,7 @@ export const packageItems = pgTable(
 // Bookings table
 export const bookings = pgTable('bookings', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   customerId: integer('customer_id')
     .notNull()
     .references(() => customers.id, { onDelete: 'cascade' }),
@@ -139,6 +145,7 @@ export const bookings = pgTable('bookings', {
 // Booking participants table
 export const bookingParticipants = pgTable('booking_participants', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   bookingId: integer('booking_id')
     .notNull()
     .references(() => bookings.id, { onDelete: 'cascade' }),
@@ -152,6 +159,7 @@ export const bookingParticipants = pgTable('booking_participants', {
 // Booking checklist table
 export const bookingChecklistItems = pgTable('booking_checklist_items', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   bookingId: integer('booking_id')
     .notNull()
     .references(() => bookings.id, { onDelete: 'cascade' }),
@@ -165,6 +173,7 @@ export const bookingChecklistItems = pgTable('booking_checklist_items', {
 // Booking activity timeline table
 export const bookingActivity = pgTable('booking_activity', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   bookingId: integer('booking_id')
     .notNull()
     .references(() => bookings.id, { onDelete: 'cascade' }),
@@ -180,6 +189,7 @@ export const bookingExternalLinks = pgTable(
   'booking_external_links',
   {
     id: serial('id').primaryKey(),
+    syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
     bookingId: integer('booking_id')
       .notNull()
       .references(() => bookings.id, { onDelete: 'cascade' }),
@@ -213,6 +223,7 @@ export const integrationSyncState = pgTable('integration_sync_state', {
 // Projects table
 export const projects = pgTable('projects', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   projectCode: text('project_code').notNull().unique(),
   bookingId: integer('booking_id')
     .notNull()
@@ -242,6 +253,7 @@ export const projectStageProgress = pgTable(
   'project_stage_progress',
   {
     id: serial('id').primaryKey(),
+    syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
     projectId: integer('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
@@ -267,6 +279,7 @@ export const projectStageProgress = pgTable(
 // Project checklist/task rows
 export const projectTasks = pgTable('project_tasks', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   projectId: integer('project_id')
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
@@ -284,6 +297,7 @@ export const projectTasks = pgTable('project_tasks', {
 // NAS/uploaded media metadata
 export const projectAssets = pgTable('project_assets', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   projectId: integer('project_id')
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
@@ -306,6 +320,7 @@ export const projectDeliveries = pgTable(
   'project_deliveries',
   {
     id: serial('id').primaryKey(),
+    syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
     projectId: integer('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
@@ -331,6 +346,7 @@ export const projectDeliveries = pgTable(
 // Project timeline activity
 export const projectActivity = pgTable('project_activity', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   projectId: integer('project_id')
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
@@ -360,6 +376,7 @@ export const integrationConnections = pgTable('integration_connections', {
 // Payments table
 export const payments = pgTable('payments', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   bookingId: integer('booking_id')
     .notNull()
     .references(() => bookings.id, { onDelete: 'cascade' }),
@@ -379,6 +396,7 @@ export const payments = pgTable('payments', {
 // Teams table
 export const teams = pgTable('teams', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   name: text('name').notNull(),
   description: text('description'),
   createdBy: text('created_by')
@@ -391,6 +409,7 @@ export const teams = pgTable('teams', {
 // Team members table
 export const teamMembers = pgTable('team_members', {
   id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   teamId: integer('team_id')
     .notNull()
     .references(() => teams.id, { onDelete: 'cascade' }),
@@ -404,6 +423,7 @@ export const teamMembers = pgTable('team_members', {
 // Global self-hosted customization settings (singleton row: id=1)
 export const appSettings = pgTable('app_settings', {
   id: integer('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
   appName: text('app_name').notNull().default('Inventory System'),
   appTagline: text('app_tagline').notNull().default('Manage inventory, bookings, and payments'),
   logoUrl: text('logo_url'),
@@ -429,6 +449,178 @@ export const appSettings = pgTable('app_settings', {
   enableProjectStorage: boolean('enable_project_storage').notNull().default(true),
   allowSmallFileUploads: boolean('allow_small_file_uploads').notNull().default(true),
   smallUploadMaxMb: integer('small_upload_max_mb').notNull().default(50),
+  deploymentMode: text('deployment_mode').notNull().default('standalone'), // standalone | cloud_hub | onprem_edge
+  instanceId: text('instance_id').notNull().default('local-instance'),
+  instanceName: text('instance_name').notNull().default('Local Instance'),
+  hybridSyncEnabled: boolean('hybrid_sync_enabled').notNull().default(false),
+  hybridSyncHubUrl: text('hybrid_sync_hub_url'),
+  hybridSyncIntervalSeconds: integer('hybrid_sync_interval_seconds').notNull().default(60),
+  hybridSyncBatchSize: integer('hybrid_sync_batch_size').notNull().default(200),
+  hybridSyncTimeoutSeconds: integer('hybrid_sync_timeout_seconds').notNull().default(15),
+  hybridSyncMaxRetries: integer('hybrid_sync_max_retries').notNull().default(5),
+  hybridSyncBackoffSeconds: integer('hybrid_sync_backoff_seconds').notNull().default(10),
+  hybridSyncPushEnabled: boolean('hybrid_sync_push_enabled').notNull().default(true),
+  hybridSyncPullEnabled: boolean('hybrid_sync_pull_enabled').notNull().default(true),
+  hybridSyncIncludeSettings: boolean('hybrid_sync_include_settings').notNull().default(true),
+  hybridSyncIncludeSmallUploads: boolean('hybrid_sync_include_small_uploads')
+    .notNull()
+    .default(true),
+  hybridSyncSmallUploadMaxMb: integer('hybrid_sync_small_upload_max_mb')
+    .notNull()
+    .default(25),
+  maintenanceMode: boolean('maintenance_mode').notNull().default(false),
+  readOnlyMode: boolean('read_only_mode').notNull().default(false),
+  maintenanceBanner: text('maintenance_banner').notNull().default(''),
+  activityRetentionDays: integer('activity_retention_days').notNull().default(180),
+  conflictRetentionDays: integer('conflict_retention_days').notNull().default(180),
+  tombstoneRetentionDays: integer('tombstone_retention_days').notNull().default(90),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
+
+// Hybrid sync trusted peers (cloud side)
+export const hybridSyncPeers = pgTable('hybrid_sync_peers', {
+  id: serial('id').primaryKey(),
+  nodeId: text('node_id').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  keyHash: text('key_hash').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: false }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Hybrid sync connection (edge side singleton)
+export const hybridSyncConnection = pgTable('hybrid_sync_connection', {
+  id: integer('id').primaryKey(),
+  hubUrl: text('hub_url'),
+  peerNodeId: text('peer_node_id'),
+  apiKeyEncrypted: text('api_key_encrypted'),
+  enabled: boolean('enabled').notNull().default(false),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Canonical change log used for push/pull cursors
+export const hybridSyncChanges = pgTable(
+  'hybrid_sync_changes',
+  {
+    id: serial('id').primaryKey(),
+    sourceNodeId: text('source_node_id').notNull(),
+    sourceChangeId: text('source_change_id').notNull(),
+    entity: text('entity').notNull(),
+    op: text('op').notNull(), // upsert | delete
+    syncUuid: text('sync_uuid').notNull(),
+    payload: text('payload'),
+    occurredAt: timestamp('occurred_at', { withTimezone: false }).notNull().defaultNow(),
+    direction: text('direction').notNull().default('local'), // local | relay
+    publishedAt: timestamp('published_at', { withTimezone: false }),
+    createdAt: timestamp('created_at', { withTimezone: false }).notNull().defaultNow(),
+  },
+  (table) => ({
+    sourceChangeUnique: unique('hybrid_sync_changes_source_change_unique').on(
+      table.sourceNodeId,
+      table.sourceChangeId
+    ),
+  })
+);
+
+// Per peer push/pull cursors and health
+export const hybridSyncState = pgTable('hybrid_sync_state', {
+  id: serial('id').primaryKey(),
+  peerNodeId: text('peer_node_id').notNull().unique(),
+  lastPushedLocalChangeId: integer('last_pushed_local_change_id').notNull().default(0),
+  lastPulledRemoteChangeId: integer('last_pulled_remote_change_id').notNull().default(0),
+  initialSeedCompleted: boolean('initial_seed_completed').notNull().default(false),
+  lastSuccessAt: timestamp('last_success_at', { withTimezone: false }),
+  lastFailureAt: timestamp('last_failure_at', { withTimezone: false }),
+  lastError: text('last_error'),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).notNull().defaultNow(),
+});
+
+// Idempotency ledger for applied remote events
+export const hybridSyncApplied = pgTable(
+  'hybrid_sync_applied',
+  {
+    id: serial('id').primaryKey(),
+    sourceNodeId: text('source_node_id').notNull(),
+    sourceChangeId: text('source_change_id').notNull(),
+    entity: text('entity').notNull(),
+    syncUuid: text('sync_uuid').notNull(),
+    appliedAt: timestamp('applied_at', { withTimezone: false }).notNull().defaultNow(),
+  },
+  (table) => ({
+    appliedUnique: unique('hybrid_sync_applied_source_change_unique').on(
+      table.sourceNodeId,
+      table.sourceChangeId
+    ),
+  })
+);
+
+// Conflict log (LWW + cloud tiebreak)
+export const hybridSyncConflicts = pgTable('hybrid_sync_conflicts', {
+  id: serial('id').primaryKey(),
+  peerNodeId: text('peer_node_id').notNull(),
+  entity: text('entity').notNull(),
+  syncUuid: text('sync_uuid').notNull(),
+  localUpdatedAt: timestamp('local_updated_at', { withTimezone: false }),
+  remoteUpdatedAt: timestamp('remote_updated_at', { withTimezone: false }),
+  winner: text('winner').notNull(), // local | remote
+  reason: text('reason').notNull(),
+  localPayload: text('local_payload'),
+  remotePayload: text('remote_payload'),
+  createdAt: timestamp('created_at', { withTimezone: false }).notNull().defaultNow(),
+});
+
+// Delete tombstones for stale update protection
+export const hybridSyncTombstones = pgTable(
+  'hybrid_sync_tombstones',
+  {
+    id: serial('id').primaryKey(),
+    entity: text('entity').notNull(),
+    syncUuid: text('sync_uuid').notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: false }).notNull(),
+    sourceNodeId: text('source_node_id').notNull(),
+    sourceChangeId: text('source_change_id').notNull(),
+    payload: text('payload'),
+    createdAt: timestamp('created_at', { withTimezone: false }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tombstoneUnique: unique('hybrid_sync_tombstones_entity_uuid_unique').on(
+      table.entity,
+      table.syncUuid
+    ),
+  })
+);
+
+// Small file relay queue metadata
+export const hybridSyncFileQueue = pgTable('hybrid_sync_file_queue', {
+  id: serial('id').primaryKey(),
+  sourceNodeId: text('source_node_id').notNull(),
+  entity: text('entity').notNull().default('project_assets'),
+  assetSyncUuid: text('asset_sync_uuid').notNull(),
+  status: text('status').notNull().default('pending'), // pending | synced | error
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  fileData: text('file_data'),
+  fileMimeType: text('file_mime_type'),
+  fileSizeBytes: integer('file_size_bytes'),
+  createdAt: timestamp('created_at', { withTimezone: false }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).notNull().defaultNow(),
+});
+
+// Replay protection nonce store
+export const hybridSyncNonces = pgTable(
+  'hybrid_sync_nonces',
+  {
+    id: serial('id').primaryKey(),
+    nodeId: text('node_id').notNull(),
+    nonce: text('nonce').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: false }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: false }).notNull().defaultNow(),
+  },
+  (table) => ({
+    nonceUnique: unique('hybrid_sync_nonces_node_nonce_unique').on(table.nodeId, table.nonce),
+  })
+);

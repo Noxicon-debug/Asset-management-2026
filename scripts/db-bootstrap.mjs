@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { createCipheriv, createHash, randomBytes } from "crypto";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -7,7 +8,72 @@ if (!DATABASE_URL) {
   process.exit(0);
 }
 
+const CIPHER_ALGORITHM = "aes-256-gcm";
+const IV_LENGTH = 12;
+const NODE_ID_REGEX = /^[a-zA-Z0-9_.:-]{2,80}$/;
+const ALLOWED_DEPLOYMENT_MODES = new Set(["standalone", "cloud_hub", "onprem_edge"]);
+
+const parseBooleanEnv = (value) => {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off"].includes(normalized)) return false;
+  return null;
+};
+
+const sanitizeNodeId = (value) => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!NODE_ID_REGEX.test(trimmed)) return null;
+  return trimmed;
+};
+
+const sanitizeUrl = (value) => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+};
+
+const sanitizeAbsolutePath = (value) => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/\/{2,}/g, "/");
+  if (!trimmed.startsWith("/")) return null;
+  return trimmed.length > 1 ? trimmed.replace(/\/+$/, "") : trimmed;
+};
+
+const normalizeInt = (value, min, max) => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return null;
+  return Math.min(max, Math.max(min, Math.round(numeric)));
+};
+
+const getBootstrapEncryptionKey = () => {
+  const raw = process.env.APP_ENCRYPTION_KEY;
+  if (!raw || raw.trim().length < 16) return null;
+  return createHash("sha256").update(raw).digest();
+};
+
+const encryptSecretForBootstrap = (plaintext) => {
+  const key = getBootstrapEncryptionKey();
+  if (!key) return null;
+  const iv = randomBytes(IV_LENGTH);
+  const cipher = createCipheriv(CIPHER_ALGORITHM, key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `v1:${iv.toString("base64")}:${authTag.toString("base64")}:${encrypted.toString("base64")}`;
+};
+
 const statements = [
+  `
+  CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+  `,
   `
   CREATE TABLE IF NOT EXISTS "user" (
     "id" text PRIMARY KEY,
@@ -62,6 +128,7 @@ const statements = [
   `
   CREATE TABLE IF NOT EXISTS "app_settings" (
     "id" integer PRIMARY KEY,
+    "sync_uuid" text NOT NULL DEFAULT gen_random_uuid()::text UNIQUE,
     "app_name" text NOT NULL DEFAULT 'Inventory System',
     "app_tagline" text NOT NULL DEFAULT 'Manage inventory, bookings, and payments',
     "logo_url" text,
@@ -85,6 +152,27 @@ const statements = [
     "enable_project_storage" boolean NOT NULL DEFAULT true,
     "allow_small_file_uploads" boolean NOT NULL DEFAULT true,
     "small_upload_max_mb" integer NOT NULL DEFAULT 50,
+    "deployment_mode" text NOT NULL DEFAULT 'standalone',
+    "instance_id" text NOT NULL DEFAULT 'local-instance',
+    "instance_name" text NOT NULL DEFAULT 'Local Instance',
+    "hybrid_sync_enabled" boolean NOT NULL DEFAULT false,
+    "hybrid_sync_hub_url" text,
+    "hybrid_sync_interval_seconds" integer NOT NULL DEFAULT 60,
+    "hybrid_sync_batch_size" integer NOT NULL DEFAULT 200,
+    "hybrid_sync_timeout_seconds" integer NOT NULL DEFAULT 15,
+    "hybrid_sync_max_retries" integer NOT NULL DEFAULT 5,
+    "hybrid_sync_backoff_seconds" integer NOT NULL DEFAULT 10,
+    "hybrid_sync_push_enabled" boolean NOT NULL DEFAULT true,
+    "hybrid_sync_pull_enabled" boolean NOT NULL DEFAULT true,
+    "hybrid_sync_include_settings" boolean NOT NULL DEFAULT true,
+    "hybrid_sync_include_small_uploads" boolean NOT NULL DEFAULT true,
+    "hybrid_sync_small_upload_max_mb" integer NOT NULL DEFAULT 25,
+    "maintenance_mode" boolean NOT NULL DEFAULT false,
+    "read_only_mode" boolean NOT NULL DEFAULT false,
+    "maintenance_banner" text NOT NULL DEFAULT '',
+    "activity_retention_days" integer NOT NULL DEFAULT 180,
+    "conflict_retention_days" integer NOT NULL DEFAULT 180,
+    "tombstone_retention_days" integer NOT NULL DEFAULT 90,
     "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
     "updated_at" timestamp NOT NULL DEFAULT now()
   );
@@ -346,6 +434,141 @@ const statements = [
   );
   `,
   `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_peers" (
+    "id" serial PRIMARY KEY,
+    "node_id" text NOT NULL UNIQUE,
+    "display_name" text NOT NULL,
+    "key_hash" text NOT NULL,
+    "enabled" boolean NOT NULL DEFAULT true,
+    "last_seen_at" timestamp,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_connection" (
+    "id" integer PRIMARY KEY,
+    "hub_url" text,
+    "peer_node_id" text,
+    "api_key_encrypted" text,
+    "enabled" boolean NOT NULL DEFAULT false,
+    "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  INSERT INTO "hybrid_sync_connection" ("id")
+  VALUES (1)
+  ON CONFLICT ("id") DO NOTHING;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_changes" (
+    "id" serial PRIMARY KEY,
+    "source_node_id" text NOT NULL,
+    "source_change_id" text NOT NULL,
+    "entity" text NOT NULL,
+    "op" text NOT NULL,
+    "sync_uuid" text NOT NULL,
+    "payload" text,
+    "occurred_at" timestamp NOT NULL DEFAULT now(),
+    "direction" text NOT NULL DEFAULT 'local',
+    "published_at" timestamp,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "hybrid_sync_changes_source_change_unique"
+  ON "hybrid_sync_changes" ("source_node_id", "source_change_id");
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_state" (
+    "id" serial PRIMARY KEY,
+    "peer_node_id" text NOT NULL UNIQUE,
+    "last_pushed_local_change_id" integer NOT NULL DEFAULT 0,
+    "last_pulled_remote_change_id" integer NOT NULL DEFAULT 0,
+    "initial_seed_completed" boolean NOT NULL DEFAULT false,
+    "last_success_at" timestamp,
+    "last_failure_at" timestamp,
+    "last_error" text,
+    "consecutive_failures" integer NOT NULL DEFAULT 0,
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_applied" (
+    "id" serial PRIMARY KEY,
+    "source_node_id" text NOT NULL,
+    "source_change_id" text NOT NULL,
+    "entity" text NOT NULL,
+    "sync_uuid" text NOT NULL,
+    "applied_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "hybrid_sync_applied_source_change_unique"
+  ON "hybrid_sync_applied" ("source_node_id", "source_change_id");
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_conflicts" (
+    "id" serial PRIMARY KEY,
+    "peer_node_id" text NOT NULL,
+    "entity" text NOT NULL,
+    "sync_uuid" text NOT NULL,
+    "local_updated_at" timestamp,
+    "remote_updated_at" timestamp,
+    "winner" text NOT NULL,
+    "reason" text NOT NULL,
+    "local_payload" text,
+    "remote_payload" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_tombstones" (
+    "id" serial PRIMARY KEY,
+    "entity" text NOT NULL,
+    "sync_uuid" text NOT NULL,
+    "deleted_at" timestamp NOT NULL,
+    "source_node_id" text NOT NULL,
+    "source_change_id" text NOT NULL,
+    "payload" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "hybrid_sync_tombstones_entity_uuid_unique"
+  ON "hybrid_sync_tombstones" ("entity", "sync_uuid");
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_file_queue" (
+    "id" serial PRIMARY KEY,
+    "source_node_id" text NOT NULL,
+    "entity" text NOT NULL DEFAULT 'project_assets',
+    "asset_sync_uuid" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "attempts" integer NOT NULL DEFAULT 0,
+    "last_error" text,
+    "file_data" text,
+    "file_mime_type" text,
+    "file_size_bytes" integer,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "hybrid_sync_nonces" (
+    "id" serial PRIMARY KEY,
+    "node_id" text NOT NULL,
+    "nonce" text NOT NULL,
+    "expires_at" timestamp NOT NULL,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "hybrid_sync_nonces_node_nonce_unique"
+  ON "hybrid_sync_nonces" ("node_id", "nonce");
+  `,
+  `
   ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "enable_google_calendar" boolean NOT NULL DEFAULT false;
   `,
@@ -372,6 +595,366 @@ const statements = [
   `
   ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "small_upload_max_mb" integer NOT NULL DEFAULT 50;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "app_settings"
+  SET "sync_uuid" = gen_random_uuid()::text
+  WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "app_settings_sync_uuid_unique"
+  ON "app_settings" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "deployment_mode" text NOT NULL DEFAULT 'standalone';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "instance_id" text NOT NULL DEFAULT 'local-instance';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "instance_name" text NOT NULL DEFAULT 'Local Instance';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_enabled" boolean NOT NULL DEFAULT false;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_hub_url" text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_interval_seconds" integer NOT NULL DEFAULT 60;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_batch_size" integer NOT NULL DEFAULT 200;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_timeout_seconds" integer NOT NULL DEFAULT 15;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_max_retries" integer NOT NULL DEFAULT 5;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_backoff_seconds" integer NOT NULL DEFAULT 10;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_push_enabled" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_pull_enabled" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_include_settings" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_include_small_uploads" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "hybrid_sync_small_upload_max_mb" integer NOT NULL DEFAULT 25;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "maintenance_mode" boolean NOT NULL DEFAULT false;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "read_only_mode" boolean NOT NULL DEFAULT false;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "maintenance_banner" text NOT NULL DEFAULT '';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "activity_retention_days" integer NOT NULL DEFAULT 180;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "conflict_retention_days" integer NOT NULL DEFAULT 180;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "tombstone_retention_days" integer NOT NULL DEFAULT 90;
+  `,
+  `
+  ALTER TABLE "customers"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "customers" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "customers" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "customers" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "customers_sync_uuid_unique"
+  ON "customers" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "inventory_items" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "inventory_items" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "inventory_items" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "inventory_items_sync_uuid_unique"
+  ON "inventory_items" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "packages"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "packages" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "packages" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "packages" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "packages_sync_uuid_unique"
+  ON "packages" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "package_items"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "package_items" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "package_items" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "package_items" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "package_items_sync_uuid_unique"
+  ON "package_items" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "bookings"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "bookings" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "bookings" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "bookings" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "bookings_sync_uuid_unique"
+  ON "bookings" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "booking_participants"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "booking_participants" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "booking_participants" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "booking_participants" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "booking_participants_sync_uuid_unique"
+  ON "booking_participants" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "booking_checklist_items"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "booking_checklist_items" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "booking_checklist_items" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "booking_checklist_items" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "booking_checklist_items_sync_uuid_unique"
+  ON "booking_checklist_items" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "booking_activity"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "booking_activity" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "booking_activity" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "booking_activity" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "booking_activity_sync_uuid_unique"
+  ON "booking_activity" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "booking_external_links"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "booking_external_links" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "booking_external_links" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "booking_external_links" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "booking_external_links_sync_uuid_unique"
+  ON "booking_external_links" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "projects"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "projects" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "projects" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "projects" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "projects_sync_uuid_unique"
+  ON "projects" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "project_stage_progress"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "project_stage_progress" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "project_stage_progress" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "project_stage_progress" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_stage_progress_sync_uuid_unique"
+  ON "project_stage_progress" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "project_tasks"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "project_tasks" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "project_tasks" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "project_tasks" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_tasks_sync_uuid_unique"
+  ON "project_tasks" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "project_assets"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "project_assets" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "project_assets" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "project_assets" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_assets_sync_uuid_unique"
+  ON "project_assets" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "project_deliveries"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "project_deliveries" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "project_deliveries" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "project_deliveries" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_deliveries_sync_uuid_unique"
+  ON "project_deliveries" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "project_activity"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "project_activity" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "project_activity" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "project_activity" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "project_activity_sync_uuid_unique"
+  ON "project_activity" ("sync_uuid");
   `,
   `
   ALTER TABLE "inventory_items"
@@ -583,7 +1166,520 @@ const statements = [
     "joined_at" timestamp NOT NULL DEFAULT now()
   );
   `,
+  `
+  ALTER TABLE "payments"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "payments" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "payments" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "payments" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "payments_sync_uuid_unique"
+  ON "payments" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "teams"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "teams" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "teams" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "teams" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "teams_sync_uuid_unique"
+  ON "teams" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "team_members"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "team_members" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "team_members" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "team_members" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "team_members_sync_uuid_unique"
+  ON "team_members" ("sync_uuid");
+  `,
+  `
+  CREATE OR REPLACE FUNCTION hybrid_sync_capture_change()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+  DECLARE
+    suppress_value text;
+    node_id text;
+  BEGIN
+    suppress_value := current_setting('app.sync_suppress', true);
+    IF suppress_value = '1' THEN
+      RETURN NEW;
+    END IF;
+
+    SELECT COALESCE("instance_id", 'local-instance')
+      INTO node_id
+      FROM "app_settings"
+     WHERE "id" = 1
+     LIMIT 1;
+
+    INSERT INTO "hybrid_sync_changes" (
+      "source_node_id",
+      "source_change_id",
+      "entity",
+      "op",
+      "sync_uuid",
+      "payload",
+      "occurred_at",
+      "direction"
+    )
+    VALUES (
+      COALESCE(node_id, 'local-instance'),
+      gen_random_uuid()::text,
+      TG_TABLE_NAME,
+      'upsert',
+      NEW."sync_uuid",
+      row_to_json(NEW)::text,
+      COALESCE(
+        NULLIF(to_jsonb(NEW) ->> 'updated_at', '')::timestamp,
+        NULLIF(to_jsonb(NEW) ->> 'created_at', '')::timestamp,
+        now()
+      ),
+      'local'
+    );
+
+    RETURN NEW;
+  END;
+  $$;
+  `,
+  `
+  CREATE OR REPLACE FUNCTION hybrid_sync_capture_delete()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+  DECLARE
+    suppress_value text;
+    node_id text;
+    deleted_at timestamp;
+  BEGIN
+    suppress_value := current_setting('app.sync_suppress', true);
+    IF suppress_value = '1' THEN
+      RETURN OLD;
+    END IF;
+
+    SELECT COALESCE("instance_id", 'local-instance')
+      INTO node_id
+      FROM "app_settings"
+     WHERE "id" = 1
+     LIMIT 1;
+
+    deleted_at := COALESCE(
+      NULLIF(to_jsonb(OLD) ->> 'updated_at', '')::timestamp,
+      NULLIF(to_jsonb(OLD) ->> 'created_at', '')::timestamp,
+      now()
+    );
+
+    INSERT INTO "hybrid_sync_tombstones" (
+      "entity",
+      "sync_uuid",
+      "deleted_at",
+      "source_node_id",
+      "source_change_id",
+      "payload"
+    )
+    VALUES (
+      TG_TABLE_NAME,
+      OLD."sync_uuid",
+      deleted_at,
+      COALESCE(node_id, 'local-instance'),
+      gen_random_uuid()::text,
+      row_to_json(OLD)::text
+    )
+    ON CONFLICT ("entity", "sync_uuid") DO UPDATE
+      SET "deleted_at" = EXCLUDED."deleted_at",
+          "source_node_id" = EXCLUDED."source_node_id",
+          "source_change_id" = EXCLUDED."source_change_id",
+          "payload" = EXCLUDED."payload";
+
+    INSERT INTO "hybrid_sync_changes" (
+      "source_node_id",
+      "source_change_id",
+      "entity",
+      "op",
+      "sync_uuid",
+      "payload",
+      "occurred_at",
+      "direction"
+    )
+    VALUES (
+      COALESCE(node_id, 'local-instance'),
+      gen_random_uuid()::text,
+      TG_TABLE_NAME,
+      'delete',
+      OLD."sync_uuid",
+      row_to_json(OLD)::text,
+      deleted_at,
+      'local'
+    );
+
+    RETURN OLD;
+  END;
+  $$;
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_customers_change ON "customers";
+  CREATE TRIGGER hybrid_sync_customers_change
+  AFTER INSERT OR UPDATE ON "customers"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_customers_delete ON "customers";
+  CREATE TRIGGER hybrid_sync_customers_delete
+  AFTER DELETE ON "customers"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_inventory_items_change ON "inventory_items";
+  CREATE TRIGGER hybrid_sync_inventory_items_change
+  AFTER INSERT OR UPDATE ON "inventory_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_inventory_items_delete ON "inventory_items";
+  CREATE TRIGGER hybrid_sync_inventory_items_delete
+  AFTER DELETE ON "inventory_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_packages_change ON "packages";
+  CREATE TRIGGER hybrid_sync_packages_change
+  AFTER INSERT OR UPDATE ON "packages"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_packages_delete ON "packages";
+  CREATE TRIGGER hybrid_sync_packages_delete
+  AFTER DELETE ON "packages"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_package_items_change ON "package_items";
+  CREATE TRIGGER hybrid_sync_package_items_change
+  AFTER INSERT OR UPDATE ON "package_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_package_items_delete ON "package_items";
+  CREATE TRIGGER hybrid_sync_package_items_delete
+  AFTER DELETE ON "package_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_bookings_change ON "bookings";
+  CREATE TRIGGER hybrid_sync_bookings_change
+  AFTER INSERT OR UPDATE ON "bookings"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_bookings_delete ON "bookings";
+  CREATE TRIGGER hybrid_sync_bookings_delete
+  AFTER DELETE ON "bookings"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_participants_change ON "booking_participants";
+  CREATE TRIGGER hybrid_sync_booking_participants_change
+  AFTER INSERT OR UPDATE ON "booking_participants"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_participants_delete ON "booking_participants";
+  CREATE TRIGGER hybrid_sync_booking_participants_delete
+  AFTER DELETE ON "booking_participants"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_checklist_items_change ON "booking_checklist_items";
+  CREATE TRIGGER hybrid_sync_booking_checklist_items_change
+  AFTER INSERT OR UPDATE ON "booking_checklist_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_checklist_items_delete ON "booking_checklist_items";
+  CREATE TRIGGER hybrid_sync_booking_checklist_items_delete
+  AFTER DELETE ON "booking_checklist_items"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_external_links_change ON "booking_external_links";
+  CREATE TRIGGER hybrid_sync_booking_external_links_change
+  AFTER INSERT OR UPDATE ON "booking_external_links"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_external_links_delete ON "booking_external_links";
+  CREATE TRIGGER hybrid_sync_booking_external_links_delete
+  AFTER DELETE ON "booking_external_links"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_activity_change ON "booking_activity";
+  CREATE TRIGGER hybrid_sync_booking_activity_change
+  AFTER INSERT OR UPDATE ON "booking_activity"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_booking_activity_delete ON "booking_activity";
+  CREATE TRIGGER hybrid_sync_booking_activity_delete
+  AFTER DELETE ON "booking_activity"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_payments_change ON "payments";
+  CREATE TRIGGER hybrid_sync_payments_change
+  AFTER INSERT OR UPDATE ON "payments"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_payments_delete ON "payments";
+  CREATE TRIGGER hybrid_sync_payments_delete
+  AFTER DELETE ON "payments"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_teams_change ON "teams";
+  CREATE TRIGGER hybrid_sync_teams_change
+  AFTER INSERT OR UPDATE ON "teams"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_teams_delete ON "teams";
+  CREATE TRIGGER hybrid_sync_teams_delete
+  AFTER DELETE ON "teams"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_team_members_change ON "team_members";
+  CREATE TRIGGER hybrid_sync_team_members_change
+  AFTER INSERT OR UPDATE ON "team_members"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_team_members_delete ON "team_members";
+  CREATE TRIGGER hybrid_sync_team_members_delete
+  AFTER DELETE ON "team_members"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_projects_change ON "projects";
+  CREATE TRIGGER hybrid_sync_projects_change
+  AFTER INSERT OR UPDATE ON "projects"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_projects_delete ON "projects";
+  CREATE TRIGGER hybrid_sync_projects_delete
+  AFTER DELETE ON "projects"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_stage_progress_change ON "project_stage_progress";
+  CREATE TRIGGER hybrid_sync_project_stage_progress_change
+  AFTER INSERT OR UPDATE ON "project_stage_progress"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_stage_progress_delete ON "project_stage_progress";
+  CREATE TRIGGER hybrid_sync_project_stage_progress_delete
+  AFTER DELETE ON "project_stage_progress"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_tasks_change ON "project_tasks";
+  CREATE TRIGGER hybrid_sync_project_tasks_change
+  AFTER INSERT OR UPDATE ON "project_tasks"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_tasks_delete ON "project_tasks";
+  CREATE TRIGGER hybrid_sync_project_tasks_delete
+  AFTER DELETE ON "project_tasks"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_assets_change ON "project_assets";
+  CREATE TRIGGER hybrid_sync_project_assets_change
+  AFTER INSERT OR UPDATE ON "project_assets"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_assets_delete ON "project_assets";
+  CREATE TRIGGER hybrid_sync_project_assets_delete
+  AFTER DELETE ON "project_assets"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_deliveries_change ON "project_deliveries";
+  CREATE TRIGGER hybrid_sync_project_deliveries_change
+  AFTER INSERT OR UPDATE ON "project_deliveries"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_deliveries_delete ON "project_deliveries";
+  CREATE TRIGGER hybrid_sync_project_deliveries_delete
+  AFTER DELETE ON "project_deliveries"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_activity_change ON "project_activity";
+  CREATE TRIGGER hybrid_sync_project_activity_change
+  AFTER INSERT OR UPDATE ON "project_activity"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_project_activity_delete ON "project_activity";
+  CREATE TRIGGER hybrid_sync_project_activity_delete
+  AFTER DELETE ON "project_activity"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_app_settings_change ON "app_settings";
+  CREATE TRIGGER hybrid_sync_app_settings_change
+  AFTER INSERT OR UPDATE ON "app_settings"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
 ];
+
+const applyRuntimeEnvOverrides = async (client) => {
+  const settingsPatch = {};
+
+  const deploymentMode =
+    typeof process.env.APP_DEPLOYMENT_MODE === "string"
+      ? process.env.APP_DEPLOYMENT_MODE.trim()
+      : "";
+  if (ALLOWED_DEPLOYMENT_MODES.has(deploymentMode)) {
+    settingsPatch.deployment_mode = deploymentMode;
+  }
+
+  const instanceId = sanitizeNodeId(process.env.APP_INSTANCE_ID);
+  if (instanceId) settingsPatch.instance_id = instanceId;
+
+  const instanceName =
+    typeof process.env.APP_INSTANCE_NAME === "string" && process.env.APP_INSTANCE_NAME.trim()
+      ? process.env.APP_INSTANCE_NAME.trim().slice(0, 80)
+      : null;
+  if (instanceName) settingsPatch.instance_name = instanceName;
+
+  const hybridHubUrl = sanitizeUrl(process.env.HYBRID_SYNC_HUB_URL);
+  if (hybridHubUrl) settingsPatch.hybrid_sync_hub_url = hybridHubUrl;
+
+  const nasRootPath = sanitizeAbsolutePath(process.env.NAS_ROOT_PATH);
+  if (nasRootPath) settingsPatch.nas_root_path = nasRootPath;
+
+  const boolMappings = [
+    ["HYBRID_SYNC_ENABLED", "hybrid_sync_enabled"],
+    ["HYBRID_SYNC_PUSH_ENABLED", "hybrid_sync_push_enabled"],
+    ["HYBRID_SYNC_PULL_ENABLED", "hybrid_sync_pull_enabled"],
+    ["HYBRID_SYNC_INCLUDE_SETTINGS", "hybrid_sync_include_settings"],
+    ["HYBRID_SYNC_INCLUDE_SMALL_UPLOADS", "hybrid_sync_include_small_uploads"],
+    ["ENABLE_PROJECT_STORAGE", "enable_project_storage"],
+    ["ALLOW_SMALL_FILE_UPLOADS", "allow_small_file_uploads"],
+    ["READ_ONLY_MODE", "read_only_mode"],
+    ["MAINTENANCE_MODE", "maintenance_mode"],
+  ];
+
+  for (const [envKey, columnKey] of boolMappings) {
+    const parsed = parseBooleanEnv(process.env[envKey]);
+    if (typeof parsed === "boolean") settingsPatch[columnKey] = parsed;
+  }
+
+  const intMappings = [
+    ["BOOKING_SYNC_INTERVAL_SECONDS", "booking_sync_interval_seconds", 10, 3600],
+    ["HYBRID_SYNC_INTERVAL_SECONDS", "hybrid_sync_interval_seconds", 10, 3600],
+    ["HYBRID_SYNC_BATCH_SIZE", "hybrid_sync_batch_size", 10, 2000],
+    ["HYBRID_SYNC_TIMEOUT_SECONDS", "hybrid_sync_timeout_seconds", 5, 300],
+    ["HYBRID_SYNC_MAX_RETRIES", "hybrid_sync_max_retries", 0, 20],
+    ["HYBRID_SYNC_BACKOFF_SECONDS", "hybrid_sync_backoff_seconds", 1, 600],
+    ["HYBRID_SYNC_SMALL_UPLOAD_MAX_MB", "hybrid_sync_small_upload_max_mb", 1, 500],
+    ["SMALL_UPLOAD_MAX_MB", "small_upload_max_mb", 1, 1024],
+    ["ACTIVITY_RETENTION_DAYS", "activity_retention_days", 7, 3650],
+    ["CONFLICT_RETENTION_DAYS", "conflict_retention_days", 7, 3650],
+    ["TOMBSTONE_RETENTION_DAYS", "tombstone_retention_days", 1, 3650],
+  ];
+
+  for (const [envKey, columnKey, min, max] of intMappings) {
+    const value = normalizeInt(process.env[envKey], min, max);
+    if (value !== null) settingsPatch[columnKey] = value;
+  }
+
+  if (Object.keys(settingsPatch).length > 0) {
+    const keys = Object.keys(settingsPatch);
+    const values = keys.map((key) => settingsPatch[key]);
+    const setClause = keys.map((key, idx) => `"${key}" = $${idx + 1}`).join(", ");
+    await client.query(
+      `UPDATE "app_settings" SET ${setClause}, "updated_at" = now() WHERE "id" = 1`,
+      values
+    );
+  }
+
+  const edgeHubUrl = sanitizeUrl(process.env.HYBRID_SYNC_HUB_URL);
+  const edgePeerNodeId = sanitizeNodeId(process.env.HYBRID_SYNC_PEER_NODE_ID);
+  const edgeEnabled = parseBooleanEnv(process.env.HYBRID_SYNC_CONNECTION_ENABLED);
+  const edgeApiKey =
+    typeof process.env.HYBRID_SYNC_EDGE_API_KEY === "string"
+      ? process.env.HYBRID_SYNC_EDGE_API_KEY.trim()
+      : "";
+
+  if (edgeHubUrl || edgePeerNodeId || typeof edgeEnabled === "boolean" || edgeApiKey) {
+    const connectionPatch = {};
+    if (edgeHubUrl) connectionPatch.hub_url = edgeHubUrl;
+    if (edgePeerNodeId) connectionPatch.peer_node_id = edgePeerNodeId;
+    if (typeof edgeEnabled === "boolean") connectionPatch.enabled = edgeEnabled;
+
+    if (edgeApiKey) {
+      const encrypted = encryptSecretForBootstrap(edgeApiKey);
+      if (encrypted) {
+        connectionPatch.api_key_encrypted = encrypted;
+      } else {
+        console.warn(
+          "HYBRID_SYNC_EDGE_API_KEY provided, but APP_ENCRYPTION_KEY is missing/invalid; skipping key bootstrap."
+        );
+      }
+    }
+
+    const keys = Object.keys(connectionPatch);
+    if (keys.length > 0) {
+      const columns = ["id", ...keys];
+      const values = [1, ...keys.map((key) => connectionPatch[key])];
+      const placeholders = values.map((_, idx) => `$${idx + 1}`).join(", ");
+      const updateClause = keys.map((key) => `"${key}" = EXCLUDED."${key}"`).join(", ");
+      await client.query(
+        `
+        INSERT INTO "hybrid_sync_connection" (${columns.map((key) => `"${key}"`).join(", ")})
+        VALUES (${placeholders})
+        ON CONFLICT ("id") DO UPDATE
+          SET ${updateClause},
+              "updated_at" = now()
+        `,
+        values
+      );
+    }
+  }
+};
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
@@ -595,6 +1691,7 @@ async function bootstrap() {
     for (const statement of statements) {
       await client.query(statement);
     }
+    await applyRuntimeEnvOverrides(client);
     await client.query("COMMIT");
     console.log("Database schema bootstrap complete.");
   } catch (error) {

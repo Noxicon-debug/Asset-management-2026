@@ -1,21 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { teams } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
-import { getCurrentUser } from '@/lib/auth';
+import { eq } from 'drizzle-orm';
+import { requireAuthUser } from '@/lib/route-auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser(request);
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      );
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
 
@@ -54,13 +49,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser(request);
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      );
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+    const currentUser = authCheck.currentUser;
 
     const { id } = await params;
 
@@ -96,8 +87,19 @@ export async function PUT(
       );
     }
 
-    const updates: Record<string, string> = {
-      updatedAt: new Date().toISOString(),
+    if (existingTeam[0].createdBy !== currentUser.id && currentUser.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'You do not have permission to update this team', code: 'FORBIDDEN' },
+        { status: 403 }
+      );
+    }
+
+    const updates: {
+      updatedAt: Date;
+      name?: string;
+      description?: string | null;
+    } = {
+      updatedAt: new Date(),
     };
 
     if (body.name !== undefined) {
@@ -136,13 +138,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser(request);
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      );
-    }
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+    const currentUser = authCheck.currentUser;
 
     const { id } = await params;
 
@@ -163,6 +161,13 @@ export async function DELETE(
       return NextResponse.json(
         { error: 'Team not found', code: 'TEAM_NOT_FOUND' },
         { status: 404 }
+      );
+    }
+
+    if (existingTeam[0].createdBy !== currentUser.id && currentUser.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'You do not have permission to delete this team', code: 'FORBIDDEN' },
+        { status: 403 }
       );
     }
 

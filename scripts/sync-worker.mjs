@@ -5,19 +5,34 @@ const defaultIntervalSeconds = 60;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const loadIntervalFromSettings = async () => {
+const loadIntervalsFromSettings = async () => {
   try {
     const response = await fetch(`${targetBaseUrl}/api/settings`);
-    if (!response.ok) return defaultIntervalSeconds;
+    if (!response.ok) {
+      return {
+        bookingIntervalSeconds: defaultIntervalSeconds,
+        hybridIntervalSeconds: defaultIntervalSeconds,
+        hybridEnabled: false,
+      };
+    }
     const body = await response.json();
-    const interval = Number(body?.bookingSyncIntervalSeconds || defaultIntervalSeconds);
-    return Math.max(minIntervalSeconds, Math.round(interval));
+    const bookingInterval = Number(body?.bookingSyncIntervalSeconds || defaultIntervalSeconds);
+    const hybridInterval = Number(body?.hybridSyncIntervalSeconds || defaultIntervalSeconds);
+    return {
+      bookingIntervalSeconds: Math.max(minIntervalSeconds, Math.round(bookingInterval)),
+      hybridIntervalSeconds: Math.max(minIntervalSeconds, Math.round(hybridInterval)),
+      hybridEnabled: !!body?.hybridSyncEnabled,
+    };
   } catch {
-    return defaultIntervalSeconds;
+    return {
+      bookingIntervalSeconds: defaultIntervalSeconds,
+      hybridIntervalSeconds: defaultIntervalSeconds,
+      hybridEnabled: false,
+    };
   }
 };
 
-const triggerSync = async () => {
+const triggerBookingSync = async () => {
   const headers = { 'Content-Type': 'application/json' };
   if (workerKey) headers['x-sync-worker-key'] = workerKey;
 
@@ -34,30 +49,83 @@ const triggerSync = async () => {
   return payload;
 };
 
+const triggerHybridSync = async () => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (workerKey) headers['x-sync-worker-key'] = workerKey;
+
+  const response = await fetch(`${targetBaseUrl}/api/hybrid-sync/run`, {
+    method: 'POST',
+    headers,
+    body: '{}',
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.error || `Hybrid sync failed with status ${response.status}`);
+  }
+  return payload;
+};
+
 const run = async () => {
   console.log(`[sync-worker] Starting. Target: ${targetBaseUrl}`);
   if (!workerKey) {
     console.warn('[sync-worker] SYNC_WORKER_KEY is not set. Worker calls may be rejected.');
   }
 
+  let lastBookingSyncAt = 0;
+  let lastHybridSyncAt = 0;
+
   while (true) {
-    const intervalSeconds = await loadIntervalFromSettings();
+    const settings = await loadIntervalsFromSettings();
+    const now = Date.now();
+
+    const bookingIntervalMs = settings.bookingIntervalSeconds * 1000;
+    const hybridIntervalMs = settings.hybridIntervalSeconds * 1000;
+
     try {
-      const result = await triggerSync();
-      const providers =
-        Array.isArray(result?.syncedProviders) && result.syncedProviders.length > 0
-          ? result.syncedProviders.join(', ')
-          : 'none';
-      console.log(
-        `[sync-worker] Synced providers: ${providers} at ${new Date().toISOString()}`
-      );
+      if (now - lastBookingSyncAt >= bookingIntervalMs) {
+        const result = await triggerBookingSync();
+        const providers =
+          Array.isArray(result?.syncedProviders) && result.syncedProviders.length > 0
+            ? result.syncedProviders.join(', ')
+            : 'none';
+        lastBookingSyncAt = Date.now();
+        console.log(
+          `[sync-worker] Booking providers synced: ${providers} at ${new Date().toISOString()}`
+        );
+      }
     } catch (error) {
       console.error(
-        `[sync-worker] ${new Date().toISOString()} ${(error && error.message) || error}`
+        `[sync-worker] booking ${new Date().toISOString()} ${(error && error.message) || error}`
       );
     }
 
-    await sleep(intervalSeconds * 1000);
+    if (settings.hybridEnabled) {
+      try {
+        if (now - lastHybridSyncAt >= hybridIntervalMs) {
+          const summary = await triggerHybridSync();
+          lastHybridSyncAt = Date.now();
+          console.log(
+            `[sync-worker] Hybrid sync completed (mode=${summary?.mode || 'unknown'}, pushed=${summary?.pushed || 0}, pulled=${summary?.pulled || 0}, applied=${summary?.applied || 0}, conflicts=${summary?.conflicts || 0})`
+          );
+        }
+      } catch (error) {
+        console.error(
+          `[sync-worker] hybrid ${new Date().toISOString()} ${(error && error.message) || error}`
+        );
+      }
+    }
+
+    const nowAfterRun = Date.now();
+    const nextBookingDelay = Math.max(
+      1000,
+      bookingIntervalMs - (nowAfterRun - lastBookingSyncAt)
+    );
+    const nextHybridDelay = settings.hybridEnabled
+      ? Math.max(1000, hybridIntervalMs - (nowAfterRun - lastHybridSyncAt))
+      : nextBookingDelay;
+
+    await sleep(Math.min(nextBookingDelay, nextHybridDelay));
   }
 };
 

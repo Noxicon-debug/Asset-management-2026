@@ -4,13 +4,16 @@ export const THEME_MODES = ['system', 'light', 'dark'] as const;
 export const BACKGROUND_MODES = ['gradient', 'image', 'solid'] as const;
 export const DENSITIES = ['compact', 'comfortable', 'spacious'] as const;
 export const RADII = ['sm', 'md', 'lg'] as const;
+export const DEPLOYMENT_MODES = ['standalone', 'cloud_hub', 'onprem_edge'] as const;
 
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
 export type DensityMode = (typeof DENSITIES)[number];
 export type RadiusMode = (typeof RADII)[number];
+export type DeploymentMode = (typeof DEPLOYMENT_MODES)[number];
 
 export type AppSettings = {
+  syncUuid: string;
   appName: string;
   appTagline: string;
   logoUrl: string | null;
@@ -34,17 +37,68 @@ export type AppSettings = {
   enableProjectStorage: boolean;
   allowSmallFileUploads: boolean;
   smallUploadMaxMb: number;
+  deploymentMode: DeploymentMode;
+  instanceId: string;
+  instanceName: string;
+  hybridSyncEnabled: boolean;
+  hybridSyncHubUrl: string | null;
+  hybridSyncIntervalSeconds: number;
+  hybridSyncBatchSize: number;
+  hybridSyncTimeoutSeconds: number;
+  hybridSyncMaxRetries: number;
+  hybridSyncBackoffSeconds: number;
+  hybridSyncPushEnabled: boolean;
+  hybridSyncPullEnabled: boolean;
+  hybridSyncIncludeSettings: boolean;
+  hybridSyncIncludeSmallUploads: boolean;
+  hybridSyncSmallUploadMaxMb: number;
+  maintenanceMode: boolean;
+  readOnlyMode: boolean;
+  maintenanceBanner: string;
+  activityRetentionDays: number;
+  conflictRetentionDays: number;
+  tombstoneRetentionDays: number;
   updatedBy: string | null;
   updatedAt: Date;
 };
 
 export type AppSettingsUpdateInput = Partial<
-  Omit<AppSettings, 'updatedAt' | 'updatedBy'>
+  Omit<AppSettings, 'updatedAt' | 'updatedBy' | 'syncUuid'>
 >;
 
-export type AppSettingsPublicResponse = Omit<AppSettings, 'updatedBy'>;
+export type AppSettingsPublicResponse = Pick<
+  AppSettings,
+  | 'appName'
+  | 'appTagline'
+  | 'logoUrl'
+  | 'faviconUrl'
+  | 'themeMode'
+  | 'accentColor'
+  | 'backgroundMode'
+  | 'backgroundImageUrl'
+  | 'backgroundGradientFrom'
+  | 'backgroundGradientTo'
+  | 'backgroundOverlayOpacity'
+  | 'density'
+  | 'radius'
+  | 'locale'
+  | 'timezone'
+  | 'dateFormat'
+  | 'enableGoogleCalendar'
+  | 'enableMicrosoftTeams'
+  | 'bookingSyncIntervalSeconds'
+  | 'hybridSyncEnabled'
+  | 'hybridSyncIntervalSeconds'
+  | 'maintenanceMode'
+  | 'readOnlyMode'
+  | 'maintenanceBanner'
+  | 'updatedAt'
+>;
+
+export type AppSettingsAdminResponse = Omit<AppSettings, 'updatedBy'>;
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  syncUuid: '00000000-0000-0000-0000-000000000000',
   appName: 'Inventory System',
   appTagline: 'Manage inventory, bookings, and payments',
   logoUrl: null,
@@ -69,6 +123,27 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   enableProjectStorage: true,
   allowSmallFileUploads: true,
   smallUploadMaxMb: 50,
+  deploymentMode: 'standalone',
+  instanceId: 'local-instance',
+  instanceName: 'Local Instance',
+  hybridSyncEnabled: false,
+  hybridSyncHubUrl: null,
+  hybridSyncIntervalSeconds: 60,
+  hybridSyncBatchSize: 200,
+  hybridSyncTimeoutSeconds: 15,
+  hybridSyncMaxRetries: 5,
+  hybridSyncBackoffSeconds: 10,
+  hybridSyncPushEnabled: true,
+  hybridSyncPullEnabled: true,
+  hybridSyncIncludeSettings: true,
+  hybridSyncIncludeSmallUploads: true,
+  hybridSyncSmallUploadMaxMb: 25,
+  maintenanceMode: false,
+  readOnlyMode: false,
+  maintenanceBanner: '',
+  activityRetentionDays: 180,
+  conflictRetentionDays: 180,
+  tombstoneRetentionDays: 90,
   updatedBy: null,
   updatedAt: new Date(0),
 };
@@ -76,6 +151,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 export type AppSettingsRow = typeof appSettings.$inferSelect;
 
 const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+const NODE_ID_REGEX = /^[a-zA-Z0-9_.:-]{2,80}$/;
 
 const toNullableText = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
@@ -119,6 +195,13 @@ const sanitizeText = (value: unknown, fallback: string, maxLength = 200): string
   return trimmed.slice(0, maxLength);
 };
 
+const sanitizeNodeId = (value: unknown, fallback: string) => {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!NODE_ID_REGEX.test(trimmed)) return fallback;
+  return trimmed;
+};
+
 const sanitizeNasRootPath = (value: unknown, fallback: string): string => {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
@@ -127,9 +210,24 @@ const sanitizeNasRootPath = (value: unknown, fallback: string): string => {
   return collapsed.length > 1 ? collapsed.replace(/\/+$/, '') : collapsed;
 };
 
+const sanitizeOptionalHttpsUrl = (value: unknown): string | null => {
+  const str = toNullableText(value);
+  if (!str) return null;
+  try {
+    const parsed = new URL(str);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
 export const normalizeAppSettings = (
   row?: Partial<AppSettingsRow> | null
 ): AppSettings => ({
+  syncUuid: sanitizeText(row?.syncUuid, DEFAULT_APP_SETTINGS.syncUuid, 100),
   appName: sanitizeText(row?.appName, DEFAULT_APP_SETTINGS.appName, 80),
   appTagline: sanitizeText(row?.appTagline, DEFAULT_APP_SETTINGS.appTagline, 180),
   logoUrl: sanitizeUrl(row?.logoUrl),
@@ -196,6 +294,108 @@ export const normalizeAppSettings = (
     1,
     1024
   ),
+  deploymentMode: isAllowedValue(row?.deploymentMode, DEPLOYMENT_MODES)
+    ? row.deploymentMode
+    : DEFAULT_APP_SETTINGS.deploymentMode,
+  instanceId: sanitizeNodeId(row?.instanceId, DEFAULT_APP_SETTINGS.instanceId),
+  instanceName: sanitizeText(row?.instanceName, DEFAULT_APP_SETTINGS.instanceName, 80),
+  hybridSyncEnabled:
+    typeof row?.hybridSyncEnabled === 'boolean'
+      ? row.hybridSyncEnabled
+      : DEFAULT_APP_SETTINGS.hybridSyncEnabled,
+  hybridSyncHubUrl: sanitizeOptionalHttpsUrl(row?.hybridSyncHubUrl),
+  hybridSyncIntervalSeconds: clamp(
+    Number.isFinite(row?.hybridSyncIntervalSeconds as number)
+      ? Number(row?.hybridSyncIntervalSeconds)
+      : DEFAULT_APP_SETTINGS.hybridSyncIntervalSeconds,
+    10,
+    3600
+  ),
+  hybridSyncBatchSize: clamp(
+    Number.isFinite(row?.hybridSyncBatchSize as number)
+      ? Number(row?.hybridSyncBatchSize)
+      : DEFAULT_APP_SETTINGS.hybridSyncBatchSize,
+    10,
+    2000
+  ),
+  hybridSyncTimeoutSeconds: clamp(
+    Number.isFinite(row?.hybridSyncTimeoutSeconds as number)
+      ? Number(row?.hybridSyncTimeoutSeconds)
+      : DEFAULT_APP_SETTINGS.hybridSyncTimeoutSeconds,
+    5,
+    300
+  ),
+  hybridSyncMaxRetries: clamp(
+    Number.isFinite(row?.hybridSyncMaxRetries as number)
+      ? Number(row?.hybridSyncMaxRetries)
+      : DEFAULT_APP_SETTINGS.hybridSyncMaxRetries,
+    0,
+    20
+  ),
+  hybridSyncBackoffSeconds: clamp(
+    Number.isFinite(row?.hybridSyncBackoffSeconds as number)
+      ? Number(row?.hybridSyncBackoffSeconds)
+      : DEFAULT_APP_SETTINGS.hybridSyncBackoffSeconds,
+    1,
+    600
+  ),
+  hybridSyncPushEnabled:
+    typeof row?.hybridSyncPushEnabled === 'boolean'
+      ? row.hybridSyncPushEnabled
+      : DEFAULT_APP_SETTINGS.hybridSyncPushEnabled,
+  hybridSyncPullEnabled:
+    typeof row?.hybridSyncPullEnabled === 'boolean'
+      ? row.hybridSyncPullEnabled
+      : DEFAULT_APP_SETTINGS.hybridSyncPullEnabled,
+  hybridSyncIncludeSettings:
+    typeof row?.hybridSyncIncludeSettings === 'boolean'
+      ? row.hybridSyncIncludeSettings
+      : DEFAULT_APP_SETTINGS.hybridSyncIncludeSettings,
+  hybridSyncIncludeSmallUploads:
+    typeof row?.hybridSyncIncludeSmallUploads === 'boolean'
+      ? row.hybridSyncIncludeSmallUploads
+      : DEFAULT_APP_SETTINGS.hybridSyncIncludeSmallUploads,
+  hybridSyncSmallUploadMaxMb: clamp(
+    Number.isFinite(row?.hybridSyncSmallUploadMaxMb as number)
+      ? Number(row?.hybridSyncSmallUploadMaxMb)
+      : DEFAULT_APP_SETTINGS.hybridSyncSmallUploadMaxMb,
+    1,
+    500
+  ),
+  maintenanceMode:
+    typeof row?.maintenanceMode === 'boolean'
+      ? row.maintenanceMode
+      : DEFAULT_APP_SETTINGS.maintenanceMode,
+  readOnlyMode:
+    typeof row?.readOnlyMode === 'boolean'
+      ? row.readOnlyMode
+      : DEFAULT_APP_SETTINGS.readOnlyMode,
+  maintenanceBanner: sanitizeText(
+    row?.maintenanceBanner,
+    DEFAULT_APP_SETTINGS.maintenanceBanner,
+    300
+  ),
+  activityRetentionDays: clamp(
+    Number.isFinite(row?.activityRetentionDays as number)
+      ? Number(row?.activityRetentionDays)
+      : DEFAULT_APP_SETTINGS.activityRetentionDays,
+    7,
+    3650
+  ),
+  conflictRetentionDays: clamp(
+    Number.isFinite(row?.conflictRetentionDays as number)
+      ? Number(row?.conflictRetentionDays)
+      : DEFAULT_APP_SETTINGS.conflictRetentionDays,
+    7,
+    3650
+  ),
+  tombstoneRetentionDays: clamp(
+    Number.isFinite(row?.tombstoneRetentionDays as number)
+      ? Number(row?.tombstoneRetentionDays)
+      : DEFAULT_APP_SETTINGS.tombstoneRetentionDays,
+    1,
+    3650
+  ),
   updatedBy: row?.updatedBy ?? null,
   updatedAt:
     row?.updatedAt instanceof Date ? row.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
@@ -211,6 +411,7 @@ export const validateSettingsUpdate = (
   const raw = payload as Record<string, unknown>;
   const errors: string[] = [];
   const data: AppSettingsUpdateInput = {};
+
   const validateOptionalUrlField = (
     field: 'logoUrl' | 'faviconUrl' | 'backgroundImageUrl'
   ) => {
@@ -362,6 +563,119 @@ export const validateSettingsUpdate = (
     }
   }
 
+  if ('deploymentMode' in raw) {
+    if (isAllowedValue(raw.deploymentMode, DEPLOYMENT_MODES)) {
+      data.deploymentMode = raw.deploymentMode;
+    } else {
+      errors.push(`deploymentMode must be one of: ${DEPLOYMENT_MODES.join(', ')}`);
+    }
+  }
+
+  if ('instanceId' in raw) {
+    const value = sanitizeNodeId(raw.instanceId, '');
+    if (!value) errors.push('instanceId must be 2-80 chars [a-zA-Z0-9_.:-]');
+    else data.instanceId = value;
+  }
+
+  if ('instanceName' in raw) {
+    const value = sanitizeText(raw.instanceName, '', 80);
+    if (!value) errors.push('instanceName must be a non-empty string');
+    else data.instanceName = value;
+  }
+
+  if ('hybridSyncEnabled' in raw) {
+    if (typeof raw.hybridSyncEnabled !== 'boolean') {
+      errors.push('hybridSyncEnabled must be a boolean');
+    } else {
+      data.hybridSyncEnabled = raw.hybridSyncEnabled;
+    }
+  }
+
+  if ('hybridSyncHubUrl' in raw) {
+    const rawValue = raw.hybridSyncHubUrl;
+    const sanitized = sanitizeOptionalHttpsUrl(rawValue);
+    const hasInput =
+      rawValue !== null &&
+      rawValue !== undefined &&
+      (typeof rawValue !== 'string' || rawValue.trim() !== '');
+    if (hasInput && !sanitized) {
+      errors.push('hybridSyncHubUrl must be a valid http(s) URL');
+    } else {
+      data.hybridSyncHubUrl = sanitized;
+    }
+  }
+
+  const numberFields: Array<
+    [
+      keyof Pick<
+        AppSettings,
+        | 'hybridSyncIntervalSeconds'
+        | 'hybridSyncBatchSize'
+        | 'hybridSyncTimeoutSeconds'
+        | 'hybridSyncMaxRetries'
+        | 'hybridSyncBackoffSeconds'
+        | 'hybridSyncSmallUploadMaxMb'
+        | 'activityRetentionDays'
+        | 'conflictRetentionDays'
+        | 'tombstoneRetentionDays'
+      >,
+      number,
+      number
+    ]
+  > = [
+    ['hybridSyncIntervalSeconds', 10, 3600],
+    ['hybridSyncBatchSize', 10, 2000],
+    ['hybridSyncTimeoutSeconds', 5, 300],
+    ['hybridSyncMaxRetries', 0, 20],
+    ['hybridSyncBackoffSeconds', 1, 600],
+    ['hybridSyncSmallUploadMaxMb', 1, 500],
+    ['activityRetentionDays', 7, 3650],
+    ['conflictRetentionDays', 7, 3650],
+    ['tombstoneRetentionDays', 1, 3650],
+  ];
+
+  for (const [field, min, max] of numberFields) {
+    if (!(field in raw)) continue;
+    const numberValue = Number(raw[field]);
+    if (!Number.isFinite(numberValue)) {
+      errors.push(`${field} must be a number`);
+      continue;
+    }
+    data[field] = clamp(Math.round(numberValue), min, max) as never;
+  }
+
+  const booleanFields: Array<
+    keyof Pick<
+      AppSettings,
+      | 'hybridSyncPushEnabled'
+      | 'hybridSyncPullEnabled'
+      | 'hybridSyncIncludeSettings'
+      | 'hybridSyncIncludeSmallUploads'
+      | 'maintenanceMode'
+      | 'readOnlyMode'
+    >
+  > = [
+    'hybridSyncPushEnabled',
+    'hybridSyncPullEnabled',
+    'hybridSyncIncludeSettings',
+    'hybridSyncIncludeSmallUploads',
+    'maintenanceMode',
+    'readOnlyMode',
+  ];
+
+  for (const field of booleanFields) {
+    if (!(field in raw)) continue;
+    if (typeof raw[field] !== 'boolean') {
+      errors.push(`${field} must be a boolean`);
+      continue;
+    }
+    data[field] = raw[field] as never;
+  }
+
+  if ('maintenanceBanner' in raw) {
+    data.maintenanceBanner = sanitizeText(raw.maintenanceBanner, '', 300);
+  }
+
   return { data, errors };
 };
 
@@ -391,7 +705,37 @@ export const getSafeNextPath = (raw: string | null | undefined): string | null =
 
 export const toPublicSettingsResponse = (
   settings: AppSettings
-): AppSettingsPublicResponse => {
+): AppSettingsPublicResponse => ({
+  appName: settings.appName,
+  appTagline: settings.appTagline,
+  logoUrl: settings.logoUrl,
+  faviconUrl: settings.faviconUrl,
+  themeMode: settings.themeMode,
+  accentColor: settings.accentColor,
+  backgroundMode: settings.backgroundMode,
+  backgroundImageUrl: settings.backgroundImageUrl,
+  backgroundGradientFrom: settings.backgroundGradientFrom,
+  backgroundGradientTo: settings.backgroundGradientTo,
+  backgroundOverlayOpacity: settings.backgroundOverlayOpacity,
+  density: settings.density,
+  radius: settings.radius,
+  locale: settings.locale,
+  timezone: settings.timezone,
+  dateFormat: settings.dateFormat,
+  enableGoogleCalendar: settings.enableGoogleCalendar,
+  enableMicrosoftTeams: settings.enableMicrosoftTeams,
+  bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
+  hybridSyncEnabled: settings.hybridSyncEnabled,
+  hybridSyncIntervalSeconds: settings.hybridSyncIntervalSeconds,
+  maintenanceMode: settings.maintenanceMode,
+  readOnlyMode: settings.readOnlyMode,
+  maintenanceBanner: settings.maintenanceBanner,
+  updatedAt: settings.updatedAt,
+});
+
+export const toAdminSettingsResponse = (
+  settings: AppSettings
+): AppSettingsAdminResponse => {
   const { updatedBy: _updatedBy, ...rest } = settings;
   return rest;
 };

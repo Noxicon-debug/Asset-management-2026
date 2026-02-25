@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { customers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { requireAuthUser } from '@/lib/route-auth';
 
 // GET single customer
 export async function GET(
@@ -9,6 +10,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     const customer = await db.select().from(customers).where(eq(customers.id, parseInt(id)));
     
@@ -29,6 +33,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     const body = await request.json();
     const { name, email, phone, address } = body;
@@ -61,6 +68,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     await db.delete(customers).where(eq(customers.id, parseInt(id)));
     return NextResponse.json({ success: true });
