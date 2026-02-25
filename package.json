@@ -3,9 +3,10 @@
     "version": "0.1.0",
     "private": true,
     "scripts": {
-        "dev": "next dev --turbopack",
+        "dev": "npm run db:bootstrap && next dev --turbopack",
+        "db:bootstrap": "node scripts/db-bootstrap.mjs",
         "build": "next build",
-        "start": "next start",
+        "start": "npm run db:bootstrap && next start",
         "lint": "next lint"
     },
     "dependencies": {

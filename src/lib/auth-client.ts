@@ -10,11 +10,11 @@ export const authClient = createAuthClient({
       },
       onSuccess: (ctx) => {
           const authToken = ctx.response.headers.get("set-auth-token")
-          // Store the token securely (e.g., in localStorage)
-          if(authToken){
-            // Split token at "." and take only the first part
-            const tokenPart = authToken.includes('.') ? authToken.split('.')[0] : authToken;
-            localStorage.setItem("bearer_token", tokenPart);
+          if (authToken) {
+            const token = authToken.replace(/^Bearer\s+/i, "").trim();
+            if (token) {
+              localStorage.setItem("bearer_token", token);
+            }
           }
       }
   }
