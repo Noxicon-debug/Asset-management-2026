@@ -1,14 +1,30 @@
-version: "3.9"
-
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: inventory-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=app_db
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
   web:
     container_name: inventory-app
     build:
       context: .
       dockerfile: Dockerfile
+    depends_on:
+      - db
     ports:
       - "3000:3000"
     env_file:
-      - .env.docker.example
+      - .env.docker
+    environment:
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
     restart: unless-stopped
+
+volumes:
+  db-data:
 
