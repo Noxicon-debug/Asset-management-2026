@@ -2,10 +2,7 @@ import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
-import { db } from '@/db';
-import { user } from '@/db/schema';
-import { getCurrentUser } from '@/lib/auth';
+import { requireAdminUser } from '@/lib/route-auth';
 
 export const runtime = 'nodejs';
 
@@ -20,40 +17,9 @@ const MIME_TO_EXTENSION: Record<string, string> = {
 
 const ALLOWED_TARGETS = new Set(['logo', 'background', 'favicon', 'generic']);
 
-const ensureAdminUser = async (request: NextRequest) => {
-  const currentUser = await getCurrentUser(request);
-  if (!currentUser) {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const [currentUserData] = await db
-    .select({ id: user.id, role: user.role })
-    .from(user)
-    .where(eq(user.id, currentUser.id))
-    .limit(1);
-
-  if (!currentUserData || currentUserData.role !== 'admin') {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'Admin access required', code: 'FORBIDDEN' },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { ok: true as const };
-};
-
 export async function POST(request: NextRequest) {
   try {
-    const adminCheck = await ensureAdminUser(request);
+    const adminCheck = await requireAdminUser(request);
     if (!adminCheck.ok) return adminCheck.response;
 
     const form = await request.formData();

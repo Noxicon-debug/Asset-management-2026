@@ -1,0 +1,290 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { and, eq, inArray } from 'drizzle-orm';
+import { db } from '@/db';
+import {
+  appSettings,
+  bookingExternalLinks,
+  bookingParticipants,
+  bookings,
+  integrationSyncState,
+} from '@/db/schema';
+import {
+  BookingExternalProvider,
+  parseProviders,
+} from '@/lib/booking-types';
+import {
+  getBookingComponents,
+  logActivity,
+  restoreBookingComponentsAvailability,
+} from '@/lib/booking-ops';
+import {
+  providerCredentialsAvailable,
+  pullProviderDeltas,
+} from '@/lib/booking-integrations';
+import { requireAuthUser } from '@/lib/route-auth';
+
+const SETTINGS_ID = 1;
+const DEFAULT_SYNC_WINDOW_MS = 5 * 60 * 1000;
+
+const providerEnabled = (
+  provider: BookingExternalProvider,
+  settings: {
+    enableGoogleCalendar: boolean;
+    enableMicrosoftTeams: boolean;
+  }
+) => {
+  if (provider === 'google') return settings.enableGoogleCalendar;
+  return settings.enableMicrosoftTeams;
+};
+
+export async function POST(request: NextRequest) {
+  try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
+    const body = await request.json().catch(() => ({}));
+    const requestedProviders = parseProviders(body?.providers);
+
+    const [settings] = await db
+      .select({
+        enableGoogleCalendar: appSettings.enableGoogleCalendar,
+        enableMicrosoftTeams: appSettings.enableMicrosoftTeams,
+      })
+      .from(appSettings)
+      .where(eq(appSettings.id, SETTINGS_ID))
+      .limit(1);
+
+    const candidates: BookingExternalProvider[] =
+      requestedProviders.length > 0 ? requestedProviders : ['google', 'microsoft'];
+
+    if (requestedProviders.length > 0) {
+      const providerErrors: string[] = [];
+      for (const provider of requestedProviders) {
+        const enabled = providerEnabled(provider, {
+          enableGoogleCalendar: !!settings?.enableGoogleCalendar,
+          enableMicrosoftTeams: !!settings?.enableMicrosoftTeams,
+        });
+        if (!enabled) {
+          providerErrors.push(
+            `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} is disabled`
+          );
+          continue;
+        }
+        if (!providerCredentialsAvailable(provider)) {
+          providerErrors.push(
+            `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} credentials are not configured`
+          );
+        }
+      }
+
+      if (providerErrors.length > 0) {
+        return NextResponse.json(
+          { error: providerErrors.join('; ') },
+          { status: 400 }
+        );
+      }
+    }
+
+    const enabledProviders = candidates.filter(
+      (provider) =>
+        providerEnabled(provider, {
+          enableGoogleCalendar: !!settings?.enableGoogleCalendar,
+          enableMicrosoftTeams: !!settings?.enableMicrosoftTeams,
+        }) && providerCredentialsAvailable(provider)
+    );
+
+    const syncSummary: Array<{
+      provider: BookingExternalProvider;
+      processedEvents: number;
+      updatedBookings: number;
+      errors: string[];
+    }> = [];
+
+    for (const provider of enabledProviders) {
+      const [state] = await db
+        .select()
+        .from(integrationSyncState)
+        .where(eq(integrationSyncState.provider, provider))
+        .limit(1);
+
+      const since = state?.lastSyncedAt || new Date(Date.now() - DEFAULT_SYNC_WINDOW_MS);
+      const result = await pullProviderDeltas(provider, state?.cursor || null, since);
+
+      let updatedBookings = 0;
+      const errors: string[] = [];
+
+      for (const delta of result.deltas) {
+        const [externalLink] = await db
+          .select()
+          .from(bookingExternalLinks)
+          .where(
+            and(
+              eq(bookingExternalLinks.provider, provider),
+              eq(bookingExternalLinks.externalEventId, delta.eventId)
+            )
+          )
+          .limit(1);
+
+        if (!externalLink) continue;
+
+        try {
+          await db.transaction(async (tx) => {
+            const [booking] = await tx
+              .select()
+              .from(bookings)
+              .where(eq(bookings.id, externalLink.bookingId))
+              .limit(1);
+            if (!booking) return;
+
+            if (
+              delta.cancelled &&
+              booking.status !== 'completed' &&
+              booking.status !== 'cancelled'
+            ) {
+              if (booking.status === 'confirmed' || booking.status === 'in_progress') {
+                const components = await getBookingComponents(tx, {
+                  targetType: booking.targetType as 'asset' | 'package',
+                  itemId: booking.itemId,
+                  packageId: booking.packageId,
+                });
+                await restoreBookingComponentsAvailability(tx, components);
+              }
+
+              await tx
+                .update(bookings)
+                .set({
+                  status: 'cancelled',
+                  updatedAt: new Date(),
+                })
+                .where(eq(bookings.id, booking.id));
+
+              await logActivity(tx, {
+                bookingId: booking.id,
+                actorUserId: authCheck.currentUser.id,
+                eventType: 'booking.synced_cancelled',
+                message: `${provider} event cancelled externally; booking cancelled`,
+                data: { provider, eventId: delta.eventId },
+              });
+            } else if (delta.startDate && delta.endDate) {
+              await tx
+                .update(bookings)
+                .set({
+                  startDate: delta.startDate,
+                  endDate: delta.endDate,
+                  updatedAt: new Date(),
+                })
+                .where(eq(bookings.id, booking.id));
+
+              await logActivity(tx, {
+                bookingId: booking.id,
+                actorUserId: authCheck.currentUser.id,
+                eventType: 'booking.synced_datetime',
+                message: `${provider} event time updated from provider`,
+                data: {
+                  provider,
+                  eventId: delta.eventId,
+                  startDate: delta.startDate.toISOString(),
+                  endDate: delta.endDate.toISOString(),
+                },
+              });
+            }
+
+            if (delta.attendees.length > 0) {
+              const existing = await tx
+                .select()
+                .from(bookingParticipants)
+                .where(eq(bookingParticipants.bookingId, booking.id));
+
+              const existingEmails = new Set(existing.map((participant) => participant.email.toLowerCase()));
+              const incomingEmails = new Set(delta.attendees.map((attendee) => attendee.email.toLowerCase()));
+
+              for (const attendee of delta.attendees) {
+                if (existingEmails.has(attendee.email.toLowerCase())) continue;
+                await tx.insert(bookingParticipants).values({
+                  bookingId: booking.id,
+                  name: attendee.name || attendee.email,
+                  email: attendee.email.toLowerCase(),
+                  role: 'external',
+                  responseStatus: 'accepted',
+                });
+              }
+
+              const removableIds = existing
+                .filter(
+                  (participant) =>
+                    participant.role === 'external' &&
+                    !incomingEmails.has(participant.email.toLowerCase())
+                )
+                .map((participant) => participant.id);
+
+              if (removableIds.length > 0) {
+                await tx
+                  .delete(bookingParticipants)
+                  .where(inArray(bookingParticipants.id, removableIds));
+              }
+            }
+
+            await tx
+              .update(bookingExternalLinks)
+              .set({
+                joinUrl: delta.joinUrl,
+                webUrl: delta.webUrl,
+                syncStatus: 'synced',
+                lastSyncedAt: new Date(),
+                lastError: null,
+                updatedAt: new Date(),
+              })
+              .where(eq(bookingExternalLinks.id, externalLink.id));
+          });
+          updatedBookings += 1;
+        } catch (error) {
+          errors.push((error as Error).message);
+          await db
+            .update(bookingExternalLinks)
+            .set({
+              syncStatus: 'error',
+              lastError: (error as Error).message,
+              updatedAt: new Date(),
+            })
+            .where(eq(bookingExternalLinks.id, externalLink.id));
+        }
+      }
+
+      if (state) {
+        await db
+          .update(integrationSyncState)
+          .set({
+            cursor: result.cursor,
+            lastSyncedAt: result.syncedAt,
+            updatedAt: new Date(),
+          })
+          .where(eq(integrationSyncState.id, state.id));
+      } else {
+        await db.insert(integrationSyncState).values({
+          provider,
+          cursor: result.cursor,
+          lastSyncedAt: result.syncedAt,
+        });
+      }
+
+      syncSummary.push({
+        provider,
+        processedEvents: result.deltas.length,
+        updatedBookings,
+        errors,
+      });
+    }
+
+    return NextResponse.json({
+      syncedProviders: enabledProviders,
+      summary: syncSummary,
+      syncedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('POST /api/bookings/sync error:', error);
+    return NextResponse.json(
+      { error: (error as Error).message || 'Failed to sync bookings' },
+      { status: 500 }
+    );
+  }
+}

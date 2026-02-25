@@ -27,6 +27,9 @@ export type AppSettings = {
   locale: string;
   timezone: string;
   dateFormat: string;
+  enableGoogleCalendar: boolean;
+  enableMicrosoftTeams: boolean;
+  bookingSyncIntervalSeconds: number;
   updatedBy: string | null;
   updatedAt: Date;
 };
@@ -55,6 +58,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   locale: 'en-US',
   timezone: 'UTC',
   dateFormat: 'yyyy-MM-dd',
+  enableGoogleCalendar: false,
+  enableMicrosoftTeams: false,
+  bookingSyncIntervalSeconds: 60,
   updatedBy: null,
   updatedAt: new Date(0),
 };
@@ -143,6 +149,21 @@ export const normalizeAppSettings = (
   locale: sanitizeText(row?.locale, DEFAULT_APP_SETTINGS.locale, 20),
   timezone: sanitizeText(row?.timezone, DEFAULT_APP_SETTINGS.timezone, 60),
   dateFormat: sanitizeText(row?.dateFormat, DEFAULT_APP_SETTINGS.dateFormat, 40),
+  enableGoogleCalendar:
+    typeof row?.enableGoogleCalendar === 'boolean'
+      ? row.enableGoogleCalendar
+      : DEFAULT_APP_SETTINGS.enableGoogleCalendar,
+  enableMicrosoftTeams:
+    typeof row?.enableMicrosoftTeams === 'boolean'
+      ? row.enableMicrosoftTeams
+      : DEFAULT_APP_SETTINGS.enableMicrosoftTeams,
+  bookingSyncIntervalSeconds: clamp(
+    Number.isFinite(row?.bookingSyncIntervalSeconds as number)
+      ? Number(row?.bookingSyncIntervalSeconds)
+      : DEFAULT_APP_SETTINGS.bookingSyncIntervalSeconds,
+    10,
+    3600
+  ),
   updatedBy: row?.updatedBy ?? null,
   updatedAt:
     row?.updatedAt instanceof Date ? row.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
@@ -248,6 +269,31 @@ export const validateSettingsUpdate = (
   }
   if ('dateFormat' in raw) {
     data.dateFormat = sanitizeText(raw.dateFormat, DEFAULT_APP_SETTINGS.dateFormat, 40);
+  }
+
+  if ('enableGoogleCalendar' in raw) {
+    if (typeof raw.enableGoogleCalendar !== 'boolean') {
+      errors.push('enableGoogleCalendar must be a boolean');
+    } else {
+      data.enableGoogleCalendar = raw.enableGoogleCalendar;
+    }
+  }
+
+  if ('enableMicrosoftTeams' in raw) {
+    if (typeof raw.enableMicrosoftTeams !== 'boolean') {
+      errors.push('enableMicrosoftTeams must be a boolean');
+    } else {
+      data.enableMicrosoftTeams = raw.enableMicrosoftTeams;
+    }
+  }
+
+  if ('bookingSyncIntervalSeconds' in raw) {
+    const numberValue = Number(raw.bookingSyncIntervalSeconds);
+    if (!Number.isFinite(numberValue)) {
+      errors.push('bookingSyncIntervalSeconds must be a number');
+    } else {
+      data.bookingSyncIntervalSeconds = clamp(Math.round(numberValue), 10, 3600);
+    }
   }
 
   return { data, errors };

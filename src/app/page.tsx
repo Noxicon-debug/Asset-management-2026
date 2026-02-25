@@ -87,23 +87,23 @@ export default function Home() {
             <Card className="border-2 hover:shadow-lg transition-shadow">
               <CardContent className="pt-6">
                 <Package className="h-12 w-12 mb-4 text-primary" />
-                <h3 className="text-xl font-semibold mb-2">Inventory Management</h3>
+                <h3 className="text-xl font-semibold mb-2">Assets & Consumables</h3>
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
+                    Fixed asset tracking
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Consumable stock control
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Package builder
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
                     Barcode scanning
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    Real-time availability
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    Category management
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    Stock tracking
                   </li>
                 </ul>
               </CardContent>
@@ -112,23 +112,23 @@ export default function Home() {
             <Card className="border-2 hover:shadow-lg transition-shadow">
               <CardContent className="pt-6">
                 <CalendarDays className="h-12 w-12 mb-4 text-primary" />
-                <h3 className="text-xl font-semibold mb-2">Booking System</h3>
+                <h3 className="text-xl font-semibold mb-2">Booking Operations</h3>
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
-                    Double-booking prevention
+                    Lifecycle to completion
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
-                    Check-in/check-out
+                    Participant management
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
-                    Calendar view
+                    Google Calendar linking
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
-                    Status tracking
+                    Microsoft Teams meetings
                   </li>
                 </ul>
               </CardContent>
@@ -220,7 +220,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 text-center">
           <h2 className="text-3xl font-bold mb-4">Ready to Get Started?</h2>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Join today and streamline your inventory, bookings, and payments all in one place
+            Join today and streamline assets, packages, bookings, and payments in one place
           </p>
           <Link href="/login">
             <Button size="lg">

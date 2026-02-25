@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, integer, boolean, timestamp, unique } from 'drizzle-orm/pg-core';
 
 // Auth tables for better-auth
 export const user = pgTable('user', {
@@ -74,6 +74,7 @@ export const inventoryItems = pgTable('inventory_items', {
   description: text('description'),
   barcode: text('barcode').unique(),
   category: text('category'),
+  itemType: text('item_type').notNull().default('fixed_asset'), // fixed_asset | consumable
   quantity: integer('quantity').notNull().default(0),
   available: integer('available').notNull().default(0),
   price: integer('price').notNull(), // stored in cents
@@ -83,22 +84,129 @@ export const inventoryItems = pgTable('inventory_items', {
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
+// Packages table
+export const packages = pgTable('packages', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description'),
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Package component table
+export const packageItems = pgTable(
+  'package_items',
+  {
+    id: serial('id').primaryKey(),
+    packageId: integer('package_id')
+      .notNull()
+      .references(() => packages.id, { onDelete: 'cascade' }),
+    inventoryItemId: integer('inventory_item_id')
+      .notNull()
+      .references(() => inventoryItems.id, { onDelete: 'cascade' }),
+    quantity: integer('quantity').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  },
+  (table) => ({
+    packageItemUnique: unique('package_items_package_item_unique').on(
+      table.packageId,
+      table.inventoryItemId
+    ),
+  })
+);
+
 // Bookings table
 export const bookings = pgTable('bookings', {
   id: serial('id').primaryKey(),
   customerId: integer('customer_id')
     .notNull()
     .references(() => customers.id, { onDelete: 'cascade' }),
-  itemId: integer('item_id')
-    .notNull()
-    .references(() => inventoryItems.id, { onDelete: 'cascade' }),
+  itemId: integer('item_id').references(() => inventoryItems.id, { onDelete: 'cascade' }),
+  packageId: integer('package_id').references(() => packages.id, { onDelete: 'set null' }),
+  targetType: text('target_type').notNull().default('asset'), // asset | package
   startDate: timestamp('start_date', { withTimezone: false }).notNull(),
   endDate: timestamp('end_date', { withTimezone: false }).notNull(),
-  status: text('status').notNull().default('pending'),
+  status: text('status').notNull().default('draft'), // draft | confirmed | in_progress | completed | cancelled
   notes: text('notes'),
   checkedInAt: timestamp('checked_in_at', { withTimezone: false }),
   checkedOutAt: timestamp('checked_out_at', { withTimezone: false }),
+  completedAt: timestamp('completed_at', { withTimezone: false }),
   createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Booking participants table
+export const bookingParticipants = pgTable('booking_participants', {
+  id: serial('id').primaryKey(),
+  bookingId: integer('booking_id')
+    .notNull()
+    .references(() => bookings.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  role: text('role').notNull().default('attendee'),
+  responseStatus: text('response_status').notNull().default('needsAction'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Booking checklist table
+export const bookingChecklistItems = pgTable('booking_checklist_items', {
+  id: serial('id').primaryKey(),
+  bookingId: integer('booking_id')
+    .notNull()
+    .references(() => bookings.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  isCompleted: boolean('is_completed').notNull().default(false),
+  completedBy: text('completed_by').references(() => user.id, { onDelete: 'set null' }),
+  completedAt: timestamp('completed_at', { withTimezone: false }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Booking activity timeline table
+export const bookingActivity = pgTable('booking_activity', {
+  id: serial('id').primaryKey(),
+  bookingId: integer('booking_id')
+    .notNull()
+    .references(() => bookings.id, { onDelete: 'cascade' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  eventType: text('event_type').notNull(),
+  message: text('message').notNull(),
+  payload: text('payload'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// External booking provider links
+export const bookingExternalLinks = pgTable(
+  'booking_external_links',
+  {
+    id: serial('id').primaryKey(),
+    bookingId: integer('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // google | microsoft
+    externalEventId: text('external_event_id'),
+    joinUrl: text('join_url'),
+    webUrl: text('web_url'),
+    syncStatus: text('sync_status').notNull().default('pending'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: false }),
+    lastError: text('last_error'),
+    createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+  },
+  (table) => ({
+    bookingProviderUnique: unique('booking_external_links_booking_provider_unique').on(
+      table.bookingId,
+      table.provider
+    ),
+  })
+);
+
+// Provider sync cursor/state
+export const integrationSyncState = pgTable('integration_sync_state', {
+  id: serial('id').primaryKey(),
+  provider: text('provider').notNull().unique(), // google | microsoft
+  cursor: text('cursor'),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: false }),
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
@@ -165,6 +273,11 @@ export const appSettings = pgTable('app_settings', {
   locale: text('locale').notNull().default('en-US'),
   timezone: text('timezone').notNull().default('UTC'),
   dateFormat: text('date_format').notNull().default('yyyy-MM-dd'),
+  enableGoogleCalendar: boolean('enable_google_calendar').notNull().default(false),
+  enableMicrosoftTeams: boolean('enable_microsoft_teams').notNull().default(false),
+  bookingSyncIntervalSeconds: integer('booking_sync_interval_seconds')
+    .notNull()
+    .default(60),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });

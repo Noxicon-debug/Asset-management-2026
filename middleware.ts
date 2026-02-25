@@ -7,5 +7,15 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard", "/inventory", "/bookings", "/payments", "/customers"],
+  matcher: [
+    "/dashboard",
+    "/inventory",
+    "/fixed-assets",
+    "/consumables",
+    "/packages",
+    "/bookings",
+    "/payments",
+    "/customers",
+    "/settings",
+  ],
 };

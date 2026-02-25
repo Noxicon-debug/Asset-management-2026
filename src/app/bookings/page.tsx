@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  BookOpenCheck,
+  CheckCircle2,
+  Circle,
+  Clock3,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
+import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,120 +29,301 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Calendar, Plus, LogIn, LogOut, X, ArrowLeft, CalendarDays } from 'lucide-react';
-import { toast } from 'sonner';
-import Link from 'next/link';
+import { BOOKING_LIFECYCLE_STATUSES } from '@/lib/booking-types';
 
-interface Booking {
+type BookingStatus = (typeof BOOKING_LIFECYCLE_STATUSES)[number];
+
+type BookingRecord = {
   booking: {
     id: number;
     customerId: number;
-    itemId: number;
-    startDate: Date;
-    endDate: Date;
-    status: string;
+    itemId: number | null;
+    packageId: number | null;
+    targetType: 'asset' | 'package';
+    startDate: string;
+    endDate: string;
+    status: BookingStatus;
     notes: string | null;
-    checkedInAt: Date | null;
-    checkedOutAt: Date | null;
-    createdAt: Date;
-    updatedAt: Date;
+    createdAt: string;
+    updatedAt: string;
   };
   customer: {
     id: number;
     name: string;
     email: string;
   } | null;
-  item: {
+  target:
+    | {
+        type: 'asset';
+        item: {
+          id: number;
+          name: string;
+          category: string | null;
+          itemType: string;
+          available: number;
+        } | null;
+      }
+    | {
+        type: 'package';
+        package: { id: number; name: string; description: string | null } | null;
+        components: Array<{ itemId: number; itemName: string; itemType: string; quantity: number }>;
+      };
+  participants: Array<{
     id: number;
     name: string;
-    category: string | null;
-  } | null;
-}
+    email: string;
+    role: string;
+    responseStatus: string;
+  }>;
+  checklist: {
+    items: Array<{ id: number; title: string; isCompleted: boolean }>;
+    total: number;
+    completed: number;
+  };
+  externalLinks: Array<{
+    id: number;
+    provider: 'google' | 'microsoft';
+    joinUrl: string | null;
+    webUrl: string | null;
+    syncStatus: string;
+    lastError: string | null;
+  }>;
+  activity: Array<{
+    id: number;
+    eventType: string;
+    message: string;
+    createdAt: string;
+  }>;
+};
 
-interface Customer {
+type CustomerOption = { id: number; name: string; email: string };
+type AssetOption = { id: number; name: string; itemType: string; available: number; status: string };
+type PackageOption = {
   id: number;
   name: string;
-  email: string;
-}
+  status: string;
+  components: Array<{ itemName: string; quantity: number }>;
+};
 
-interface InventoryItem {
-  id: number;
-  name: string;
-  available: number;
-}
+const statusLabels: Record<BookingStatus, string> = {
+  draft: 'Draft',
+  confirmed: 'Confirmed',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
 
-export default function BookingsPage() {
+const statusOrder: BookingStatus[] = [
+  'draft',
+  'confirmed',
+  'in_progress',
+  'completed',
+  'cancelled',
+];
+
+const statusActions: Record<BookingStatus, BookingStatus[]> = {
+  draft: ['confirmed', 'cancelled'],
+  confirmed: ['in_progress', 'cancelled'],
+  in_progress: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+export default function BookingOperationsPage() {
   const { data: session, isPending } = useSession();
+  const { settings } = useAppSettings();
   const router = useRouter();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showAddDialog, setShowAddDialog] = useState(false);
-  const [formData, setFormData] = useState({
+  const [syncing, setSyncing] = useState(false);
+  const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [assets, setAssets] = useState<AssetOption[]>([]);
+  const [packages, setPackages] = useState<PackageOption[]>([]);
+  const [filterStatus, setFilterStatus] = useState<'all' | BookingStatus>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    targetType: 'asset' as 'asset' | 'package',
     customerId: '',
     itemId: '',
+    packageId: '',
     startDate: '',
     endDate: '',
     notes: '',
+    providers: [] as Array<'google' | 'microsoft'>,
   });
+
+  const [participantForm, setParticipantForm] = useState({ name: '', email: '', role: 'attendee' });
+  const [checklistTitle, setChecklistTitle] = useState('');
+  const canUseGoogle = settings.enableGoogleCalendar;
+  const canUseMicrosoft = settings.enableMicrosoftTeams;
+  const anyProviderEnabled = canUseGoogle || canUseMicrosoft;
 
   useEffect(() => {
     if (!isPending && !session?.user) {
       router.push('/login');
     }
-  }, [session, isPending, router]);
+  }, [isPending, router, session]);
 
   useEffect(() => {
     if (session?.user) {
-      fetchData();
+      void fetchAll();
     }
   }, [session]);
 
-  const fetchData = async () => {
+  useEffect(() => {
+    if (!selectedId && bookings.length > 0) {
+      setSelectedId(bookings[0].booking.id);
+    }
+    if (selectedId && bookings.every((entry) => entry.booking.id !== selectedId)) {
+      setSelectedId(bookings[0]?.booking.id || null);
+    }
+  }, [bookings, selectedId]);
+
+  useEffect(() => {
+    setCreateForm((previous) => ({
+      ...previous,
+      providers: previous.providers.filter((provider) =>
+        provider === 'google' ? canUseGoogle : canUseMicrosoft
+      ),
+    }));
+  }, [canUseGoogle, canUseMicrosoft]);
+
+  useEffect(() => {
+    if (!session?.user || !anyProviderEnabled) return;
+    const intervalMs = Math.max(10, settings.bookingSyncIntervalSeconds || 60) * 1_000;
+    const timer = setInterval(() => {
+      void handleSync(false);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [session, anyProviderEnabled, settings.bookingSyncIntervalSeconds]);
+
+  const fetchAll = async () => {
     try {
       setLoading(true);
-      const [bookingsRes, customersRes, itemsRes] = await Promise.all([
+      const [bookingsRes, customersRes, assetsRes, packagesRes] = await Promise.all([
         fetch('/api/bookings'),
         fetch('/api/customers'),
-        fetch('/api/inventory'),
+        fetch('/api/inventory?type=fixed_asset'),
+        fetch('/api/packages'),
       ]);
-
-      if (!bookingsRes.ok || !customersRes.ok || !itemsRes.ok) {
-        throw new Error('Failed to fetch data');
+      if (!bookingsRes.ok || !customersRes.ok || !assetsRes.ok || !packagesRes.ok) {
+        throw new Error('Failed to fetch booking operations data');
       }
 
-      const [bookingsData, customersData, itemsData] = await Promise.all([
+      const [bookingsData, customersData, assetsData, packagesData] = await Promise.all([
         bookingsRes.json(),
         customersRes.json(),
-        itemsRes.json(),
+        assetsRes.json(),
+        packagesRes.json(),
       ]);
 
       setBookings(bookingsData);
       setCustomers(customersData);
-      setItems(itemsData);
+      setAssets(assetsData);
+      setPackages(packagesData);
     } catch (error) {
-      toast.error('Failed to load data');
+      toast.error('Failed to load booking operations data');
       console.error(error);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSync = async (showFeedback = true) => {
+    try {
+      setSyncing(true);
+      const response = await fetch('/api/bookings/sync', { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to sync external providers');
+      }
+      if (showFeedback) {
+        toast.success('Booking integrations synced');
+      }
+      await fetchAll();
+    } catch (error) {
+      if (showFeedback) {
+        toast.error((error as Error).message || 'Sync failed');
+      }
+      console.error(error);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
-    if (!formData.customerId || !formData.itemId || !formData.startDate || !formData.endDate) {
-      toast.error('Please fill in all required fields');
+  const selectedBooking = useMemo(
+    () => bookings.find((entry) => entry.booking.id === selectedId) || null,
+    [bookings, selectedId]
+  );
+
+  const filteredBookings = bookings.filter((entry) => {
+    if (filterStatus !== 'all' && entry.booking.status !== filterStatus) return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.trim().toLowerCase();
+    const targetName =
+      entry.target.type === 'asset'
+        ? entry.target.item?.name || ''
+        : entry.target.package?.name || '';
+    return (
+      entry.customer?.name?.toLowerCase().includes(q) ||
+      targetName.toLowerCase().includes(q) ||
+      String(entry.booking.id).includes(q)
+    );
+  });
+
+  const countsByStatus = statusOrder.reduce<Record<BookingStatus, number>>(
+    (acc, status) => {
+      acc[status] = bookings.filter((entry) => entry.booking.status === status).length;
+      return acc;
+    },
+    {
+      draft: 0,
+      confirmed: 0,
+      in_progress: 0,
+      completed: 0,
+      cancelled: 0,
+    }
+  );
+
+  const resetCreateForm = () => {
+    setCreateForm({
+      targetType: 'asset',
+      customerId: '',
+      itemId: '',
+      packageId: '',
+      startDate: '',
+      endDate: '',
+      notes: '',
+      providers: [],
+    });
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const customerId = Number(createForm.customerId);
+    const itemId = createForm.targetType === 'asset' ? Number(createForm.itemId) : null;
+    const packageId = createForm.targetType === 'package' ? Number(createForm.packageId) : null;
+    const selectedProviders = createForm.providers.filter((provider) =>
+      provider === 'google' ? canUseGoogle : canUseMicrosoft
+    );
+
+    if (!Number.isInteger(customerId)) {
+      toast.error('Customer is required');
+      return;
+    }
+    if (createForm.targetType === 'asset' && !Number.isInteger(itemId)) {
+      toast.error('Asset selection is required');
+      return;
+    }
+    if (createForm.targetType === 'package' && !Number.isInteger(packageId)) {
+      toast.error('Package selection is required');
+      return;
+    }
+    if (!createForm.startDate || !createForm.endDate) {
+      toast.error('Start and end dates are required');
       return;
     }
 
@@ -137,117 +332,117 @@ export default function BookingsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customerId: parseInt(formData.customerId),
-          itemId: parseInt(formData.itemId),
-          startDate: formData.startDate,
-          endDate: formData.endDate,
-          notes: formData.notes,
+          targetType: createForm.targetType,
+          customerId,
+          itemId,
+          packageId,
+          startDate: createForm.startDate,
+          endDate: createForm.endDate,
+          notes: createForm.notes,
+          providers: selectedProviders,
+          status: 'confirmed',
         }),
       });
-
-      const data = await response.json();
-
+      const payload = await response.json();
       if (!response.ok) {
-        if (response.status === 409) {
-          toast.error('Item is already booked for this time period');
-        } else {
-          throw new Error(data.error || 'Failed to create booking');
-        }
-        return;
+        throw new Error(payload?.error || 'Failed to create booking');
       }
 
-      toast.success('Booking created successfully');
-      setShowAddDialog(false);
-      resetForm();
-      fetchData();
+      toast.success('Booking created');
+      setCreateDialogOpen(false);
+      resetCreateForm();
+      await fetchAll();
+      setSelectedId(payload?.booking?.id || payload?.id || null);
     } catch (error) {
-      toast.error('Failed to create booking');
+      toast.error((error as Error).message || 'Failed to create booking');
       console.error(error);
     }
   };
 
-  const handleCheckIn = async (bookingId: number) => {
+  const handleStatusChange = async (status: BookingStatus) => {
+    if (!selectedBooking) return;
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/checkin`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) throw new Error('Failed to check in');
-
-      toast.success('Checked in successfully');
-      fetchData();
-    } catch (error) {
-      toast.error('Failed to check in');
-      console.error(error);
-    }
-  };
-
-  const handleCheckOut = async (bookingId: number) => {
-    try {
-      const response = await fetch(`/api/bookings/${bookingId}/checkout`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) throw new Error('Failed to check out');
-
-      toast.success('Checked out successfully');
-      fetchData();
-    } catch (error) {
-      toast.error('Failed to check out');
-      console.error(error);
-    }
-  };
-
-  const handleCancel = async (bookingId: number) => {
-    if (!confirm('Are you sure you want to cancel this booking?')) return;
-
-    try {
-      const response = await fetch(`/api/bookings/${bookingId}`, {
+      const response = await fetch(`/api/bookings/${selectedBooking.booking.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'cancelled' }),
+        body: JSON.stringify({ status }),
       });
-
-      if (!response.ok) throw new Error('Failed to cancel booking');
-
-      toast.success('Booking cancelled successfully');
-      fetchData();
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to update status');
+      toast.success(`Booking moved to ${statusLabels[status]}`);
+      await fetchAll();
+      setSelectedId(payload?.booking?.id || selectedBooking.booking.id);
     } catch (error) {
-      toast.error('Failed to cancel booking');
+      toast.error((error as Error).message || 'Failed to update status');
       console.error(error);
     }
   };
 
-  const resetForm = () => {
-    setFormData({
-      customerId: '',
-      itemId: '',
-      startDate: '',
-      endDate: '',
-      notes: '',
-    });
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'confirmed':
-        return 'default';
-      case 'checked-in':
-        return 'secondary';
-      case 'checked-out':
-        return 'outline';
-      case 'cancelled':
-        return 'destructive';
-      default:
-        return 'default';
+  const handleAddParticipant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBooking) return;
+    try {
+      const response = await fetch(`/api/bookings/${selectedBooking.booking.id}/participants`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(participantForm),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to add participant');
+      toast.success('Participant added');
+      setParticipantForm({ name: '', email: '', role: 'attendee' });
+      await fetchAll();
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to add participant');
+      console.error(error);
     }
   };
 
-  const sortedBookings = [...bookings].sort((a, b) => {
-    return new Date(b.booking.createdAt).getTime() - new Date(a.booking.createdAt).getTime();
-  });
+  const handleAddChecklistItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBooking) return;
+    if (!checklistTitle.trim()) {
+      toast.error('Checklist title is required');
+      return;
+    }
+    try {
+      const response = await fetch(`/api/bookings/${selectedBooking.booking.id}/checklist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: checklistTitle }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to add checklist item');
+      toast.success('Checklist item added');
+      setChecklistTitle('');
+      await fetchAll();
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to add checklist item');
+      console.error(error);
+    }
+  };
 
-  if (isPending) {
+  const toggleChecklistItem = async (itemId: number, isCompleted: boolean) => {
+    if (!selectedBooking) return;
+    try {
+      const response = await fetch(
+        `/api/bookings/${selectedBooking.booking.id}/checklist/${itemId}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isCompleted: !isCompleted }),
+        }
+      );
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Failed to update checklist item');
+      await fetchAll();
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to update checklist item');
+      console.error(error);
+    }
+  };
+
+  if (isPending || loading) {
     return (
       <div
         className="min-h-screen flex items-center justify-center"
@@ -258,7 +453,7 @@ export default function BookingsPage() {
       >
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
-          <p className="mt-4 text-white">Loading...</p>
+          <p className="mt-4 text-white">Loading booking operations...</p>
         </div>
       </div>
     );
@@ -267,14 +462,14 @@ export default function BookingsPage() {
   if (!session?.user) return null;
 
   return (
-    <div 
+    <div
       className="min-h-screen relative"
       style={{
         background:
           'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
       }}
     >
-      <div 
+      <div
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage: 'var(--app-bg-image)',
@@ -285,10 +480,9 @@ export default function BookingsPage() {
         }}
       />
 
-      {/* Content */}
       <div className="relative z-10 p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center gap-4 mb-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex items-center gap-4">
             <Link href="/dashboard">
               <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
                 <ArrowLeft className="h-5 w-5" />
@@ -296,14 +490,23 @@ export default function BookingsPage() {
             </Link>
             <div className="flex-1">
               <h1 className="text-3xl font-bold flex items-center gap-2 text-white">
-                <CalendarDays className="h-8 w-8 text-[var(--ms5-green)]" />
-                Booking Management
+                <BookOpenCheck className="h-8 w-8 text-[var(--ms5-green)]" />
+                Booking Operations
               </h1>
               <p className="text-white/70 mt-1">
-                Manage reservations and prevent double-bookings
+                Manage lifecycle, participants, checklist, activity timeline, and external calendar/Teams links.
               </p>
             </div>
-            <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+            <Button
+              variant="outline"
+              className="border-white/20 text-white hover:bg-white/10"
+              onClick={() => handleSync(true)}
+              disabled={syncing || !anyProviderEnabled}
+            >
+              {syncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+              Sync Providers
+            </Button>
+            <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
               <DialogTrigger asChild>
                 <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
                   <Plus className="h-4 w-4 mr-2" />
@@ -312,20 +515,35 @@ export default function BookingsPage() {
               </DialogTrigger>
               <DialogContent className="max-w-2xl bg-black/95 border-white/20 text-white">
                 <DialogHeader>
-                  <DialogTitle className="text-white">Create New Booking</DialogTitle>
+                  <DialogTitle className="text-white">Create Booking</DialogTitle>
                 </DialogHeader>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="col-span-2">
-                      <Label htmlFor="customer" className="text-white">Customer *</Label>
+                <form onSubmit={handleCreate} className="space-y-4">
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label className="text-white">Target Type</Label>
                       <select
-                        id="customer"
-                        value={formData.customerId}
-                        onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
+                        value={createForm.targetType}
+                        onChange={(e) =>
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            targetType: e.target.value as 'asset' | 'package',
+                          }))
+                        }
+                        className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                      >
+                        <option value="asset">Asset</option>
+                        <option value="package">Package</option>
+                      </select>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label className="text-white">Customer</Label>
+                      <select
+                        value={createForm.customerId}
+                        onChange={(e) => setCreateForm((prev) => ({ ...prev, customerId: e.target.value }))}
                         className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
                         required
                       >
-                        <option value="">Select a customer</option>
+                        <option value="">Select customer...</option>
                         {customers.map((customer) => (
                           <option key={customer.id} value={customer.id}>
                             {customer.name} ({customer.email})
@@ -333,176 +551,409 @@ export default function BookingsPage() {
                         ))}
                       </select>
                     </div>
-                    <div className="col-span-2">
-                      <Label htmlFor="item" className="text-white">Item *</Label>
-                      <select
-                        id="item"
-                        value={formData.itemId}
-                        onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
-                        className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
-                        required
-                      >
-                        <option value="">Select an item</option>
-                        {items
-                          .filter((item) => item.available > 0)
-                          .map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.name} (Available: {item.available})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                    <div>
-                      <Label htmlFor="startDate" className="text-white">Start Date & Time *</Label>
+                    {createForm.targetType === 'asset' ? (
+                      <div className="grid gap-2 md:col-span-2">
+                        <Label className="text-white">Asset</Label>
+                        <select
+                          value={createForm.itemId}
+                          onChange={(e) => setCreateForm((prev) => ({ ...prev, itemId: e.target.value }))}
+                          className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                          required
+                        >
+                          <option value="">Select asset...</option>
+                          {assets
+                            .filter((asset) => asset.available > 0)
+                            .map((asset) => (
+                              <option key={asset.id} value={asset.id}>
+                                {asset.name} ({asset.itemType}, avail: {asset.available})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="grid gap-2 md:col-span-2">
+                        <Label className="text-white">Package</Label>
+                        <select
+                          value={createForm.packageId}
+                          onChange={(e) => setCreateForm((prev) => ({ ...prev, packageId: e.target.value }))}
+                          className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                          required
+                        >
+                          <option value="">Select package...</option>
+                          {packages
+                            .filter((pkg) => pkg.status === 'active')
+                            .map((pkg) => (
+                              <option key={pkg.id} value={pkg.id}>
+                                {pkg.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
+                    <div className="grid gap-2">
+                      <Label className="text-white">Start</Label>
                       <Input
-                        id="startDate"
                         type="datetime-local"
-                        value={formData.startDate}
-                        onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                        required
+                        value={createForm.startDate}
+                        onChange={(e) => setCreateForm((prev) => ({ ...prev, startDate: e.target.value }))}
                         className="bg-white/10 border-white/20 text-white"
+                        required
                       />
                     </div>
-                    <div>
-                      <Label htmlFor="endDate" className="text-white">End Date & Time *</Label>
+                    <div className="grid gap-2">
+                      <Label className="text-white">End</Label>
                       <Input
-                        id="endDate"
                         type="datetime-local"
-                        value={formData.endDate}
-                        onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                        required
+                        value={createForm.endDate}
+                        onChange={(e) => setCreateForm((prev) => ({ ...prev, endDate: e.target.value }))}
                         className="bg-white/10 border-white/20 text-white"
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <Label htmlFor="notes" className="text-white">Notes</Label>
-                      <Input
-                        id="notes"
-                        value={formData.notes}
-                        onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                        placeholder="Additional information..."
-                        className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                        required
                       />
                     </div>
                   </div>
-                  <div className="flex justify-end gap-2 pt-4">
+                  <div className="grid gap-2">
+                    <Label className="text-white">Notes</Label>
+                    <Input
+                      value={createForm.notes}
+                      onChange={(e) => setCreateForm((prev) => ({ ...prev, notes: e.target.value }))}
+                      className="bg-white/10 border-white/20 text-white"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-white">Providers</Label>
+                    <div className="flex gap-4">
+                      {(['google', 'microsoft'] as const).map((provider) => (
+                        <label
+                          key={provider}
+                          className={`flex items-center gap-2 text-sm ${
+                            provider === 'google'
+                              ? canUseGoogle
+                                ? 'text-white'
+                                : 'text-white/40'
+                              : canUseMicrosoft
+                                ? 'text-white'
+                                : 'text-white/40'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={createForm.providers.includes(provider)}
+                            disabled={provider === 'google' ? !canUseGoogle : !canUseMicrosoft}
+                            onChange={(e) => {
+                              const providerEnabled =
+                                provider === 'google' ? canUseGoogle : canUseMicrosoft;
+                              if (!providerEnabled) return;
+                              setCreateForm((prev) => ({
+                                ...prev,
+                                providers: e.target.checked
+                                  ? Array.from(new Set([...prev.providers, provider]))
+                                  : prev.providers.filter((item) => item !== provider),
+                              }));
+                            }}
+                          />
+                          {provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-white/60">
+                      Auto-sync interval: {Math.max(10, settings.bookingSyncIntervalSeconds || 60)}s
+                    </p>
+                    {!anyProviderEnabled ? (
+                      <p className="text-xs text-yellow-300">
+                        Provider links are disabled in settings. Enable Google and/or Microsoft to attach external meetings.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex justify-end gap-2">
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => {
-                        setShowAddDialog(false);
-                        resetForm();
-                      }}
                       className="border-white/20 text-white hover:bg-white/10"
+                      onClick={() => {
+                        setCreateDialogOpen(false);
+                        resetCreateForm();
+                      }}
                     >
                       Cancel
                     </Button>
-                    <Button type="submit" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">Create Booking</Button>
+                    <Button type="submit" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                      Create Booking
+                    </Button>
                   </div>
                 </form>
               </DialogContent>
             </Dialog>
           </div>
 
-          <Card className="bg-black/40 backdrop-blur-md border-white/10">
-            <CardHeader>
-              <CardTitle className="text-white">All Bookings ({sortedBookings.length})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <div className="space-y-4">
-                  {[...Array(5)].map((_, i) => (
-                    <Skeleton key={i} className="h-20 w-full bg-white/10" />
-                  ))}
-                </div>
-              ) : sortedBookings.length === 0 ? (
-                <div className="text-center py-12">
-                  <Calendar className="h-12 w-12 text-[var(--ms5-green)] mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold mb-2 text-white">No bookings yet</h3>
-                  <p className="text-white/70">
-                    Create your first booking to get started
-                  </p>
-                </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+            {statusOrder.map((status) => (
+              <button
+                type="button"
+                key={status}
+                onClick={() => setFilterStatus((prev) => (prev === status ? 'all' : status))}
+                className="rounded-md border px-3 py-2 text-left transition-colors border-white/20 bg-black/30 hover:bg-black/50"
+              >
+                <p className="text-xs text-white/60">{statusLabels[status]}</p>
+                <p className="text-xl font-semibold text-white">{countsByStatus[status]}</p>
+              </button>
+            ))}
+          </div>
+
+          <div className="grid lg:grid-cols-5 gap-4">
+            <Card className="lg:col-span-2 bg-black/40 backdrop-blur-md border-white/10">
+              <CardHeader className="space-y-3">
+                <CardTitle className="text-white">Bookings</CardTitle>
+                <Input
+                  placeholder="Search bookings..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                />
+              </CardHeader>
+              <CardContent className="space-y-2 max-h-[680px] overflow-y-auto">
+                {filteredBookings.length === 0 ? (
+                  <div className="text-sm text-white/70 py-6 text-center">No bookings found.</div>
+                ) : (
+                  filteredBookings.map((entry) => {
+                    const targetName =
+                      entry.target.type === 'asset'
+                        ? entry.target.item?.name || 'Unknown asset'
+                        : entry.target.package?.name || 'Unknown package';
+                    return (
+                      <button
+                        key={entry.booking.id}
+                        type="button"
+                        className={`w-full text-left p-3 rounded-md border transition-colors ${
+                          selectedId === entry.booking.id
+                            ? 'border-[var(--ms5-green)] bg-black/60'
+                            : 'border-white/10 hover:bg-black/50'
+                        }`}
+                        onClick={() => setSelectedId(entry.booking.id)}
+                      >
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium text-white">#{entry.booking.id}</p>
+                          <Badge variant="secondary">{statusLabels[entry.booking.status]}</Badge>
+                        </div>
+                        <p className="text-sm text-white mt-1">{entry.customer?.name || 'Unknown customer'}</p>
+                        <p className="text-xs text-white/70 mt-1">{targetName}</p>
+                        <p className="text-xs text-white/50 mt-1">
+                          {new Date(entry.booking.startDate).toLocaleString()}
+                        </p>
+                      </button>
+                    );
+                  })
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="lg:col-span-3 space-y-4">
+              {!selectedBooking ? (
+                <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                  <CardContent className="py-12 text-center text-white/70">
+                    Select a booking to view details.
+                  </CardContent>
+                </Card>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-white/10">
-                        <TableHead className="text-white/80">Customer</TableHead>
-                        <TableHead className="text-white/80">Item</TableHead>
-                        <TableHead className="text-white/80">Start Date</TableHead>
-                        <TableHead className="text-white/80">End Date</TableHead>
-                        <TableHead className="text-white/80">Status</TableHead>
-                        <TableHead className="text-white/80">Notes</TableHead>
-                        <TableHead className="text-right text-white/80">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sortedBookings.map(({ booking, customer, item }) => (
-                        <TableRow key={booking.id} className="border-white/10">
-                          <TableCell className="font-medium text-white">
-                            {customer?.name || 'Unknown'}
-                          </TableCell>
-                          <TableCell className="text-white/80">{item?.name || 'Unknown'}</TableCell>
-                          <TableCell className="text-white/80">
-                            {new Date(booking.startDate).toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-white/80">
-                            {new Date(booking.endDate).toLocaleString()}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={getStatusColor(booking.status)}>
-                              {booking.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="max-w-xs truncate text-white/80">
-                            {booking.notes || '-'}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              {booking.status === 'confirmed' && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleCheckIn(booking.id)}
-                                  className="border-white/20 text-white hover:bg-white/10"
-                                >
-                                  <LogIn className="h-4 w-4 mr-1" />
-                                  Check In
-                                </Button>
-                              )}
-                              {booking.status === 'checked-in' && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleCheckOut(booking.id)}
-                                  className="border-white/20 text-white hover:bg-white/10"
-                                >
-                                  <LogOut className="h-4 w-4 mr-1" />
-                                  Check Out
-                                </Button>
-                              )}
-                              {(booking.status === 'confirmed' || booking.status === 'pending') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleCancel(booking.id)}
-                                  className="text-white hover:bg-white/10"
-                                >
-                                  <X className="h-4 w-4 mr-1" />
-                                  Cancel
-                                </Button>
-                              )}
+                <>
+                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-white flex items-center justify-between gap-3">
+                        <span>Booking #{selectedBooking.booking.id}</span>
+                        <Badge variant="secondary">{statusLabels[selectedBooking.booking.status]}</Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="grid md:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-white/60">Customer</p>
+                          <p className="text-white">{selectedBooking.customer?.name || 'Unknown'}</p>
+                        </div>
+                        <div>
+                          <p className="text-white/60">Target</p>
+                          <p className="text-white">
+                            {selectedBooking.target.type === 'asset'
+                              ? selectedBooking.target.item?.name || 'Asset'
+                              : selectedBooking.target.package?.name || 'Package'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-white/60">Start</p>
+                          <p className="text-white">{new Date(selectedBooking.booking.startDate).toLocaleString()}</p>
+                        </div>
+                        <div>
+                          <p className="text-white/60">End</p>
+                          <p className="text-white">{new Date(selectedBooking.booking.endDate).toLocaleString()}</p>
+                        </div>
+                      </div>
+                      {selectedBooking.booking.notes ? (
+                        <div>
+                          <p className="text-white/60 text-sm">Notes</p>
+                          <p className="text-white text-sm">{selectedBooking.booking.notes}</p>
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        {statusActions[selectedBooking.booking.status].map((status) => (
+                          <Button
+                            key={status}
+                            variant="outline"
+                            size="sm"
+                            className="border-white/20 text-white hover:bg-white/10"
+                            onClick={() => handleStatusChange(status)}
+                          >
+                            Move to {statusLabels[status]}
+                          </Button>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                      <CardHeader>
+                        <CardTitle className="text-white text-base flex items-center gap-2">
+                          <Users className="h-4 w-4" />
+                          Participants ({selectedBooking.participants.length})
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <form onSubmit={handleAddParticipant} className="space-y-2">
+                          <Input
+                            placeholder="Name"
+                            value={participantForm.name}
+                            onChange={(e) => setParticipantForm((prev) => ({ ...prev, name: e.target.value }))}
+                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                          />
+                          <Input
+                            placeholder="Email"
+                            value={participantForm.email}
+                            onChange={(e) => setParticipantForm((prev) => ({ ...prev, email: e.target.value }))}
+                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                          />
+                          <Button type="submit" size="sm" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                            Add Participant
+                          </Button>
+                        </form>
+                        <div className="space-y-2">
+                          {selectedBooking.participants.map((participant) => (
+                            <div key={participant.id} className="rounded-md border border-white/10 p-2">
+                              <p className="text-sm text-white">{participant.name}</p>
+                              <p className="text-xs text-white/70">{participant.email}</p>
                             </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                      <CardHeader>
+                        <CardTitle className="text-white text-base">
+                          Checklist ({selectedBooking.checklist.completed}/{selectedBooking.checklist.total})
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <form onSubmit={handleAddChecklistItem} className="flex gap-2">
+                          <Input
+                            placeholder="Checklist item..."
+                            value={checklistTitle}
+                            onChange={(e) => setChecklistTitle(e.target.value)}
+                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                          />
+                          <Button type="submit" size="sm" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                            Add
+                          </Button>
+                        </form>
+                        <div className="space-y-2">
+                          {selectedBooking.checklist.items.length === 0 ? (
+                            <p className="text-sm text-white/70">No checklist items yet.</p>
+                          ) : (
+                            selectedBooking.checklist.items.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                className="w-full rounded-md border border-white/10 p-2 text-left flex items-center gap-2 hover:bg-white/5"
+                                onClick={() => toggleChecklistItem(item.id, item.isCompleted)}
+                              >
+                                {item.isCompleted ? (
+                                  <CheckCircle2 className="h-4 w-4 text-green-400" />
+                                ) : (
+                                  <Circle className="h-4 w-4 text-white/50" />
+                                )}
+                                <span className={`text-sm ${item.isCompleted ? 'text-white/60 line-through' : 'text-white'}`}>
+                                  {item.title}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-white text-base">External Links</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {selectedBooking.externalLinks.length === 0 ? (
+                        <p className="text-sm text-white/70">No provider links attached.</p>
+                      ) : (
+                        selectedBooking.externalLinks.map((link) => (
+                          <div key={link.id} className="rounded-md border border-white/10 p-3">
+                            <div className="flex items-center justify-between">
+                              <p className="text-sm text-white">
+                                {link.provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'}
+                              </p>
+                              <Badge variant={link.syncStatus === 'synced' ? 'default' : 'secondary'}>
+                                {link.syncStatus}
+                              </Badge>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                              {link.webUrl ? (
+                                <a href={link.webUrl} target="_blank" rel="noreferrer" className="text-[var(--ms5-green)] underline">
+                                  Open Event
+                                </a>
+                              ) : null}
+                              {link.joinUrl ? (
+                                <a href={link.joinUrl} target="_blank" rel="noreferrer" className="text-[var(--ms5-green)] underline">
+                                  Join Meeting
+                                </a>
+                              ) : null}
+                            </div>
+                            {link.lastError ? (
+                              <p className="text-xs text-red-300 mt-2">{link.lastError}</p>
+                            ) : null}
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                    <CardHeader>
+                      <CardTitle className="text-white text-base flex items-center gap-2">
+                        <Clock3 className="h-4 w-4" />
+                        Activity Timeline
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 max-h-[280px] overflow-y-auto">
+                      {selectedBooking.activity.length === 0 ? (
+                        <p className="text-sm text-white/70">No activity yet.</p>
+                      ) : (
+                        selectedBooking.activity.map((entry) => (
+                          <div key={entry.id} className="rounded-md border border-white/10 p-2">
+                            <p className="text-sm text-white">{entry.message}</p>
+                            <p className="text-xs text-white/60 mt-1">
+                              {new Date(entry.createdAt).toLocaleString()} • {entry.eventType}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                </>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       </div>
     </div>

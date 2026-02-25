@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { inventoryItems } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { requireAuthUser } from '@/lib/route-auth';
 
 // GET item by barcode
 export async function GET(
@@ -9,6 +10,9 @@ export async function GET(
   { params }: { params: Promise<{ code: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { code } = await params;
     const item = await db.select().from(inventoryItems).where(eq(inventoryItems.barcode, code));
     

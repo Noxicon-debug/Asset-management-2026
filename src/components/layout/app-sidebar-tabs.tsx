@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BookOpenCheck,
+  Boxes,
   Box,
   CreditCard,
   Gauge,
   Home,
+  PackageSearch,
   Settings,
   Users,
 } from 'lucide-react';
@@ -25,7 +27,9 @@ type SidebarItem = {
 const items: SidebarItem[] = [
   { label: 'Home', href: '/', protected: false, icon: Home },
   { label: 'Dashboard', href: '/dashboard', protected: true, icon: Gauge },
-  { label: 'Inventory', href: '/inventory', protected: true, icon: Box },
+  { label: 'Fixed Assets', href: '/fixed-assets', protected: true, icon: Box },
+  { label: 'Consumables', href: '/consumables', protected: true, icon: PackageSearch },
+  { label: 'Packages', href: '/packages', protected: true, icon: Boxes },
   { label: 'Bookings', href: '/bookings', protected: true, icon: BookOpenCheck },
   { label: 'Payments', href: '/payments', protected: true, icon: CreditCard },
   { label: 'Customers', href: '/customers', protected: true, icon: Users },
@@ -107,4 +111,3 @@ export function AppSidebarTabs({
     </div>
   );
 }
-

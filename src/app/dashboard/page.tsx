@@ -6,7 +6,7 @@ import { useSession, authClient } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -176,7 +176,7 @@ export default function DashboardPage() {
       const stockOut = totalItemsCount - availableItems;
       
       const activeBookings = bookings.filter((b: any) => 
-        b.booking.status === 'confirmed' || b.booking.status === 'checked-in'
+        b.booking.status === 'confirmed' || b.booking.status === 'in_progress'
       ).length;
 
       // Get upcoming bookings (next 7 days)
@@ -186,7 +186,7 @@ export default function DashboardPage() {
         .filter((b: any) => {
           const startDate = new Date(b.booking.startDate);
           return (
-            (b.booking.status === 'confirmed' || b.booking.status === 'checked-in') &&
+            (b.booking.status === 'confirmed' || b.booking.status === 'in_progress') &&
             startDate >= now &&
             startDate <= nextWeek
           );
@@ -805,7 +805,7 @@ export default function DashboardPage() {
                                   : 'bg-green-500/20 text-green-400 border-green-500/30'
                               }
                             >
-                              {event.booking.status === 'checked-in' ? 'Active' : 'Confirmed'}
+                              {event.booking.status === 'in_progress' ? 'Active' : 'Confirmed'}
                             </Badge>
                           </div>
                           <div className="flex items-center gap-1 mt-2 text-xs text-white/60">
@@ -836,14 +836,38 @@ export default function DashboardPage() {
           {/* Quick Actions */}
           <div className="mb-8">
             <h2 className="text-xl font-semibold mb-4 text-white">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Link href="/inventory">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
+              <Link href="/fixed-assets">
                 <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
                   <CardContent className="pt-6">
                     <Package className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
-                    <h3 className="font-semibold mb-2 text-white">Inventory</h3>
+                    <h3 className="font-semibold mb-2 text-white">Fixed Assets</h3>
                     <p className="text-sm text-white/70">
-                      Manage items, scan barcodes, track availability
+                      Manage durable assets, scans, and returns
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/consumables">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <PackageSearch className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Consumables</h3>
+                    <p className="text-sm text-white/70">
+                      Track one-time stock and low availability
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/packages">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <Boxes className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Packages</h3>
+                    <p className="text-sm text-white/70">
+                      Build bookable kits from inventory components
                     </p>
                   </CardContent>
                 </Card>

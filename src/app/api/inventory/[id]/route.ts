@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { inventoryItems } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { isValidInventoryItemType } from '@/lib/booking-types';
+import { requireAuthUser } from '@/lib/route-auth';
 
 // GET single inventory item
 export async function GET(
@@ -9,6 +11,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     const item = await db.select().from(inventoryItems).where(eq(inventoryItems.id, parseInt(id)));
     
@@ -29,9 +34,23 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     const body = await request.json();
-    const { name, description, barcode, category, quantity, available, price, status, imageUrl } = body;
+    const {
+      name,
+      description,
+      barcode,
+      category,
+      itemType,
+      quantity,
+      available,
+      price,
+      status,
+      imageUrl,
+    } = body;
 
     const updateData: any = {
       updatedAt: new Date(),
@@ -41,6 +60,9 @@ export async function PUT(
     if (description !== undefined) updateData.description = description;
     if (barcode !== undefined) updateData.barcode = barcode;
     if (category !== undefined) updateData.category = category;
+    if (itemType !== undefined && isValidInventoryItemType(itemType)) {
+      updateData.itemType = itemType;
+    }
     if (quantity !== undefined) updateData.quantity = quantity;
     if (available !== undefined) updateData.available = available;
     if (price !== undefined) updateData.price = Math.round(price * 100);
@@ -69,6 +91,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authCheck = await requireAuthUser(request);
+    if (!authCheck.ok) return authCheck.response;
+
     const { id } = await params;
     await db.delete(inventoryItems).where(eq(inventoryItems.id, parseInt(id)));
     return NextResponse.json({ success: true });

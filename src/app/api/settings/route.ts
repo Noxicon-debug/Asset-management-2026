@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { appSettings, user } from '@/db/schema';
-import { getCurrentUser } from '@/lib/auth';
+import { appSettings } from '@/db/schema';
 import {
   AppSettings,
   DEFAULT_APP_SETTINGS,
@@ -10,6 +9,7 @@ import {
   toPublicSettingsResponse,
   validateSettingsUpdate,
 } from '@/lib/app-settings';
+import { requireAdminUser } from '@/lib/route-auth';
 
 const SETTINGS_ID = 1;
 
@@ -34,6 +34,9 @@ const ensureSettingsRow = async () => {
       locale: DEFAULT_APP_SETTINGS.locale,
       timezone: DEFAULT_APP_SETTINGS.timezone,
       dateFormat: DEFAULT_APP_SETTINGS.dateFormat,
+      enableGoogleCalendar: DEFAULT_APP_SETTINGS.enableGoogleCalendar,
+      enableMicrosoftTeams: DEFAULT_APP_SETTINGS.enableMicrosoftTeams,
+      bookingSyncIntervalSeconds: DEFAULT_APP_SETTINGS.bookingSyncIntervalSeconds,
       updatedAt: new Date(),
     })
     .onConflictDoNothing();
@@ -47,37 +50,6 @@ const getSettings = async (): Promise<AppSettings> => {
     .where(eq(appSettings.id, SETTINGS_ID))
     .limit(1);
   return normalizeAppSettings(row);
-};
-
-const ensureAdminUser = async (request: NextRequest) => {
-  const currentUser = await getCurrentUser(request);
-  if (!currentUser) {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const [currentUserData] = await db
-    .select({ id: user.id, role: user.role })
-    .from(user)
-    .where(eq(user.id, currentUser.id))
-    .limit(1);
-
-  if (!currentUserData || currentUserData.role !== 'admin') {
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'Admin access required', code: 'FORBIDDEN' },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { ok: true as const, currentUserId: currentUserData.id };
 };
 
 export async function GET() {
@@ -95,7 +67,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
-    const adminCheck = await ensureAdminUser(request);
+    const adminCheck = await requireAdminUser(request);
     if (!adminCheck.ok) return adminCheck.response;
 
     const body = await request.json();
@@ -114,7 +86,7 @@ export async function PUT(request: NextRequest) {
       .update(appSettings)
       .set({
         ...data,
-        updatedBy: adminCheck.currentUserId,
+        updatedBy: adminCheck.currentUser.id,
         updatedAt: new Date(),
       })
       .where(eq(appSettings.id, SETTINGS_ID))

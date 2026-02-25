@@ -9,8 +9,8 @@ import { AppSettingsProvider } from "@/components/providers/app-settings-provide
 import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
-  title: "Inventory & Booking System",
-  description: "Complete solution for inventory, bookings, payments, and customers",
+  title: "Asset, Package & Booking Operations",
+  description: "Fixed assets, consumables, packages, booking operations, payments, and customers",
 };
 
 export default function RootLayout({

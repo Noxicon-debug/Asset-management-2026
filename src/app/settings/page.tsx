@@ -29,6 +29,9 @@ type EditableSettingsForm = {
   locale: string;
   timezone: string;
   dateFormat: string;
+  enableGoogleCalendar: boolean;
+  enableMicrosoftTeams: boolean;
+  bookingSyncIntervalSeconds: number;
 };
 
 export default function SettingsPage() {
@@ -38,6 +41,7 @@ export default function SettingsPage() {
 
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [roleLoading, setRoleLoading] = useState(true);
+  const [testingProvider, setTestingProvider] = useState<'google' | 'microsoft' | null>(null);
   const [form, setForm] = useState<EditableSettingsForm>({
     appName: settings.appName,
     appTagline: settings.appTagline,
@@ -55,6 +59,9 @@ export default function SettingsPage() {
     locale: settings.locale,
     timezone: settings.timezone,
     dateFormat: settings.dateFormat,
+    enableGoogleCalendar: settings.enableGoogleCalendar,
+    enableMicrosoftTeams: settings.enableMicrosoftTeams,
+    bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
   });
 
   const canEdit = role === 'admin';
@@ -77,6 +84,9 @@ export default function SettingsPage() {
       locale: settings.locale,
       timezone: settings.timezone,
       dateFormat: settings.dateFormat,
+      enableGoogleCalendar: settings.enableGoogleCalendar,
+      enableMicrosoftTeams: settings.enableMicrosoftTeams,
+      bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
     });
   }, [settings]);
 
@@ -154,7 +164,10 @@ export default function SettingsPage() {
       form.radius !== settings.radius ||
       form.locale !== settings.locale ||
       form.timezone !== settings.timezone ||
-      form.dateFormat !== settings.dateFormat,
+      form.dateFormat !== settings.dateFormat ||
+      form.enableGoogleCalendar !== settings.enableGoogleCalendar ||
+      form.enableMicrosoftTeams !== settings.enableMicrosoftTeams ||
+      form.bookingSyncIntervalSeconds !== settings.bookingSyncIntervalSeconds,
     [form, settings]
   );
 
@@ -178,6 +191,9 @@ export default function SettingsPage() {
       locale: form.locale,
       timezone: form.timezone,
       dateFormat: form.dateFormat,
+      enableGoogleCalendar: form.enableGoogleCalendar,
+      enableMicrosoftTeams: form.enableMicrosoftTeams,
+      bookingSyncIntervalSeconds: form.bookingSyncIntervalSeconds,
     });
 
     if (!result.ok) {
@@ -185,6 +201,28 @@ export default function SettingsPage() {
       return;
     }
     toast.success('Settings updated');
+  };
+
+  const handleProviderTest = async (provider: 'google' | 'microsoft') => {
+    try {
+      setTestingProvider(provider);
+      const response = await fetch('/api/bookings/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providers: [provider] }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || `Failed to test ${provider} provider`);
+      }
+      toast.success(
+        `${provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'} sync test succeeded`
+      );
+    } catch (error) {
+      toast.error((error as Error).message || 'Provider test failed');
+    } finally {
+      setTestingProvider(null);
+    }
   };
 
   if (isPending || roleLoading || isLoading) {
@@ -519,8 +557,82 @@ export default function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Integrations</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Google Calendar</p>
+                  <p className="text-xs text-muted-foreground">
+                    Allow booking links and sync with Google events.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.enableGoogleCalendar}
+                  onChange={(event) => setField('enableGoogleCalendar', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Microsoft Teams</p>
+                  <p className="text-xs text-muted-foreground">
+                    Allow Teams meeting links and sync from Microsoft Graph.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.enableMicrosoftTeams}
+                  onChange={(event) => setField('enableMicrosoftTeams', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="sync-interval">Sync Interval (seconds)</Label>
+              <Input
+                id="sync-interval"
+                type="number"
+                min={10}
+                max={3600}
+                value={form.bookingSyncIntervalSeconds}
+                onChange={(event) =>
+                  setField('bookingSyncIntervalSeconds', Number(event.target.value) || 60)
+                }
+                disabled={!canEdit}
+              />
+              <p className="text-xs text-muted-foreground">
+                Periodic two-way provider sync interval used by Booking Operations.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testingProvider !== null || !canEdit}
+                onClick={() => handleProviderTest('google')}
+              >
+                {testingProvider === 'google' ? 'Testing...' : 'Test Google'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testingProvider !== null || !canEdit}
+                onClick={() => handleProviderTest('microsoft')}
+              >
+                {testingProvider === 'microsoft' ? 'Testing...' : 'Test Microsoft'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
 }
-
