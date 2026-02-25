@@ -60,6 +60,34 @@ const statements = [
   );
   `,
   `
+  CREATE TABLE IF NOT EXISTS "app_settings" (
+    "id" integer PRIMARY KEY,
+    "app_name" text NOT NULL DEFAULT 'Inventory System',
+    "app_tagline" text NOT NULL DEFAULT 'Manage inventory, bookings, and payments',
+    "logo_url" text,
+    "favicon_url" text,
+    "theme_mode" text NOT NULL DEFAULT 'system',
+    "accent_color" text NOT NULL DEFAULT '#22a06b',
+    "background_mode" text NOT NULL DEFAULT 'image',
+    "background_image_url" text,
+    "background_gradient_from" text NOT NULL DEFAULT '#22a06b',
+    "background_gradient_to" text NOT NULL DEFAULT '#000000',
+    "background_overlay_opacity" integer NOT NULL DEFAULT 10,
+    "density" text NOT NULL DEFAULT 'comfortable',
+    "radius" text NOT NULL DEFAULT 'md',
+    "locale" text NOT NULL DEFAULT 'en-US',
+    "timezone" text NOT NULL DEFAULT 'UTC',
+    "date_format" text NOT NULL DEFAULT 'yyyy-MM-dd',
+    "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  INSERT INTO "app_settings" ("id")
+  VALUES (1)
+  ON CONFLICT ("id") DO NOTHING;
+  `,
+  `
   CREATE TABLE IF NOT EXISTS "customers" (
     "id" serial PRIMARY KEY,
     "name" text NOT NULL,

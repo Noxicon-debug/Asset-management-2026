@@ -215,7 +215,13 @@ export default function PaymentsPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[var(--ms5-green)] to-black">
+      <div
+        className="min-h-screen flex items-center justify-center"
+        style={{
+          background:
+            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+        }}
+      >
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
           <p className="mt-4 text-white">Loading...</p>
@@ -230,17 +236,18 @@ export default function PaymentsPage() {
     <div 
       className="min-h-screen relative"
       style={{
-        background: 'linear-gradient(to bottom, var(--ms5-green), black)',
+        background:
+          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
       }}
     >
-      {/* Tribe Background Image */}
       <div 
-        className="absolute inset-0 opacity-10 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage: 'url(https://slelguoygbfzlpylpxfs.supabase.co/storage/v1/object/public/project-uploads/aa6e5bbc-bf9a-476a-9b40-5d6c141eb28d/generated_images/silhouette-of-a-tribal-group-of-people-s-c9815e9f-20251119052901.jpg)',
+          backgroundImage: 'var(--app-bg-image)',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
+          opacity: 'var(--app-bg-overlay-opacity)',
         }}
       />
 

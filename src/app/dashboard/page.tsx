@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession, authClient } from '@/lib/auth-client';
+import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown } from 'lucide-react';
@@ -106,6 +107,7 @@ interface UserWithRole {
 
 export default function DashboardPage() {
   const { data: session, isPending, refetch } = useSession();
+  const { settings } = useAppSettings();
   const router = useRouter();
   const [stats, setStats] = useState<Stats>({
     totalItems: 0,
@@ -499,7 +501,13 @@ export default function DashboardPage() {
 
   if (isPending || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-[var(--ms5-green)] to-black">
+      <div
+        className="min-h-screen flex items-center justify-center"
+        style={{
+          background:
+            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+        }}
+      >
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
           <p className="mt-4 text-white">Loading...</p>
@@ -516,17 +524,18 @@ export default function DashboardPage() {
     <div 
       className="min-h-screen relative"
       style={{
-        background: 'linear-gradient(to bottom, var(--ms5-green), black)',
+        background:
+          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
       }}
     >
-      {/* Tribe Background Image */}
       <div 
-        className="absolute inset-0 opacity-10 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage: 'url(https://slelguoygbfzlpylpxfs.supabase.co/storage/v1/object/public/project-uploads/aa6e5bbc-bf9a-476a-9b40-5d6c141eb28d/generated_images/silhouette-of-a-tribal-group-of-people-s-c9815e9f-20251119052901.jpg)',
+          backgroundImage: 'var(--app-bg-image)',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
+          opacity: 'var(--app-bg-overlay-opacity)',
         }}
       />
 
@@ -538,7 +547,9 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-                  <span className="bg-gradient-to-r from-[var(--ms5-green)] to-white bg-clip-text text-transparent">MS5</span>
+                  <span className="bg-gradient-to-r from-[var(--ms5-green)] to-white bg-clip-text text-transparent">
+                    {settings.appName}
+                  </span>
                   <span className="text-white/80">|</span>
                   <span className="text-xl text-white/90 flex items-center gap-2">
                     Welcome back, {session.user.name}!
@@ -879,7 +890,7 @@ export default function DashboardPage() {
           {/* Teams Section */}
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold text-white">MS5 Teams</h2>
+              <h2 className="text-xl font-semibold text-white">{settings.appName} Teams</h2>
               <Button 
                 onClick={() => setCreateTeamOpen(true)} 
                 size="sm"
@@ -963,7 +974,7 @@ export default function DashboardPage() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-white/70">Company:</span>
-                  <span className="font-medium text-[var(--ms5-green)]">MS5</span>
+                  <span className="font-medium text-[var(--ms5-green)]">{settings.appName}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-white/70">Deployment:</span>
@@ -1078,7 +1089,7 @@ export default function DashboardPage() {
           <DialogHeader>
             <DialogTitle className="text-white">Create New Team</DialogTitle>
             <DialogDescription className="text-white/70">
-              Add a new team to organize your MS5 workspace and collaborate with others.
+              Add a new team to organize your {settings.appName} workspace and collaborate with others.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">

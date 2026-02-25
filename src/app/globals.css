@@ -81,6 +81,11 @@
   --sidebar-ring: oklch(0.708 0 0);
   --ms5-green: oklch(0.75 0.15 145);
   --ms5-green-dark: oklch(0.55 0.12 145);
+  --app-accent-color: #22a06b;
+  --app-bg-gradient-from: #22a06b;
+  --app-bg-gradient-to: #000000;
+  --app-bg-image: none;
+  --app-bg-overlay-opacity: 0;
 }
 
 .dark {
@@ -117,6 +122,18 @@
   --sidebar-ring: oklch(0.556 0 0);
   --ms5-green: oklch(0.65 0.13 145);
   --ms5-green-dark: oklch(0.45 0.10 145);
+}
+
+:root[data-density='compact'] {
+  font-size: 15px;
+}
+
+:root[data-density='comfortable'] {
+  font-size: 16px;
+}
+
+:root[data-density='spacious'] {
+  font-size: 17px;
 }
 
 @layer base {

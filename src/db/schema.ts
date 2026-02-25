@@ -145,3 +145,26 @@ export const teamMembers = pgTable('team_members', {
   role: text('role').notNull().default('member'),
   joinedAt: timestamp('joined_at', { withTimezone: false }).defaultNow().notNull(),
 });
+
+// Global self-hosted customization settings (singleton row: id=1)
+export const appSettings = pgTable('app_settings', {
+  id: integer('id').primaryKey(),
+  appName: text('app_name').notNull().default('Inventory System'),
+  appTagline: text('app_tagline').notNull().default('Manage inventory, bookings, and payments'),
+  logoUrl: text('logo_url'),
+  faviconUrl: text('favicon_url'),
+  themeMode: text('theme_mode').notNull().default('system'), // system | light | dark
+  accentColor: text('accent_color').notNull().default('#22a06b'),
+  backgroundMode: text('background_mode').notNull().default('image'), // gradient | image | solid
+  backgroundImageUrl: text('background_image_url'),
+  backgroundGradientFrom: text('background_gradient_from').notNull().default('#22a06b'),
+  backgroundGradientTo: text('background_gradient_to').notNull().default('#000000'),
+  backgroundOverlayOpacity: integer('background_overlay_opacity').notNull().default(10), // 0-100
+  density: text('density').notNull().default('comfortable'), // compact | comfortable | spacious
+  radius: text('radius').notNull().default('md'), // sm | md | lg
+  locale: text('locale').notNull().default('en-US'),
+  timezone: text('timezone').notNull().default('UTC'),
+  dateFormat: text('date_format').notNull().default('yyyy-MM-dd'),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});

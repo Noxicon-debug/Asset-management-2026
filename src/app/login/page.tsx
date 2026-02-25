@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authClient, useSession } from '@/lib/auth-client';
+import { useAppSettings } from '@/components/providers/app-settings-provider';
+import { getSafeNextPath } from '@/lib/app-settings';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -27,6 +29,7 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session, isPending } = useSession();
+  const { settings } = useAppSettings();
   const [loading, setLoading] = useState(false);
   const [loginData, setLoginData] = useState({
     email: '',
@@ -40,11 +43,13 @@ function LoginPageContent() {
     confirmPassword: '',
   });
 
+  const redirectPath = getSafeNextPath(searchParams.get('next')) || '/dashboard';
+
   useEffect(() => {
     if (!isPending && session?.user) {
-      router.push('/dashboard');
+      router.push(redirectPath);
     }
-  }, [session, isPending, router]);
+  }, [session, isPending, router, redirectPath]);
 
   useEffect(() => {
     if (searchParams.get('registered') === 'true') {
@@ -61,7 +66,7 @@ function LoginPageContent() {
         email: loginData.email,
         password: loginData.password,
         rememberMe: loginData.rememberMe,
-        callbackURL: '/dashboard',
+        callbackURL: redirectPath,
       });
 
       if (error) {
@@ -70,7 +75,7 @@ function LoginPageContent() {
       }
 
       toast.success('Login successful!');
-      router.push('/dashboard');
+      router.push(redirectPath);
     } catch (error) {
       toast.error('Login failed');
       console.error(error);
@@ -127,15 +132,31 @@ function LoginPageContent() {
   if (session?.user) return null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background to-muted flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div
+      className="min-h-screen flex items-center justify-center p-4 relative"
+      style={{
+        background:
+          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+      }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: 'var(--app-bg-image)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+          opacity: 'var(--app-bg-overlay-opacity)',
+        }}
+      />
+      <div className="w-full max-w-md relative z-10">
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2 text-2xl font-bold mb-2">
             <Package className="h-8 w-8" />
-            Inventory System
+            {settings.appName}
           </Link>
           <p className="text-muted-foreground">
-            Manage inventory, bookings, and payments
+            {settings.appTagline}
           </p>
         </div>
 

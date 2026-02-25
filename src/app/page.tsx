@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth-client';
+import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Package, CalendarDays, DollarSign, Users, ArrowRight, CheckCircle, Shield, Cloud } from 'lucide-react';
@@ -10,6 +11,7 @@ import Link from 'next/link';
 
 export default function Home() {
   const { data: session, isPending } = useSession();
+  const { settings } = useAppSettings();
   const router = useRouter();
 
   useEffect(() => {
@@ -32,189 +34,207 @@ export default function Home() {
   if (session?.user) return null;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Hero Section */}
-      <div className="border-b">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-24">
-          <div className="text-center max-w-3xl mx-auto">
-            <div className="flex items-center justify-center gap-2 mb-6">
-              <Package className="h-12 w-12 text-primary" />
-              <h1 className="text-4xl md:text-5xl font-bold">Inventory System</h1>
-            </div>
-            <p className="text-xl text-muted-foreground mb-8">
-              Complete solution for inventory management, booking reservations, payment processing, and customer management
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/login">
-                <Button size="lg" className="w-full sm:w-auto">
-                  Get Started
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </Button>
-              </Link>
-              <Link href="/login">
-                <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                  Login to Dashboard
-                </Button>
-              </Link>
+    <div
+      className="min-h-screen relative"
+      style={{
+        background:
+          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+      }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: 'var(--app-bg-image)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+          opacity: 'var(--app-bg-overlay-opacity)',
+        }}
+      />
+      <div className="relative z-10">
+        {/* Hero Section */}
+        <div className="border-b">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-24">
+            <div className="text-center max-w-3xl mx-auto">
+              <div className="flex items-center justify-center gap-2 mb-6">
+                <Package className="h-12 w-12 text-primary" />
+                <h1 className="text-4xl md:text-5xl font-bold">{settings.appName}</h1>
+              </div>
+              <p className="text-xl text-muted-foreground mb-8">
+                {settings.appTagline}
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                <Link href="/login">
+                  <Button size="lg" className="w-full sm:w-auto">
+                    Get Started
+                    <ArrowRight className="ml-2 h-5 w-5" />
+                  </Button>
+                </Link>
+                <Link href="/login">
+                  <Button size="lg" variant="outline" className="w-full sm:w-auto">
+                    Login to Dashboard
+                  </Button>
+                </Link>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Features Section */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-16">
-        <h2 className="text-3xl font-bold text-center mb-12">Key Features</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card className="border-2 hover:shadow-lg transition-shadow">
-            <CardContent className="pt-6">
-              <Package className="h-12 w-12 mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Inventory Management</h3>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Barcode scanning
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Real-time availability
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Category management
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Stock tracking
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
+        {/* Features Section */}
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-16">
+          <h2 className="text-3xl font-bold text-center mb-12">Key Features</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <Card className="border-2 hover:shadow-lg transition-shadow">
+              <CardContent className="pt-6">
+                <Package className="h-12 w-12 mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Inventory Management</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Barcode scanning
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Real-time availability
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Category management
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Stock tracking
+                  </li>
+                </ul>
+              </CardContent>
+            </Card>
 
-          <Card className="border-2 hover:shadow-lg transition-shadow">
-            <CardContent className="pt-6">
-              <CalendarDays className="h-12 w-12 mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Booking System</h3>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Double-booking prevention
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Check-in/check-out
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Calendar view
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Status tracking
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
+            <Card className="border-2 hover:shadow-lg transition-shadow">
+              <CardContent className="pt-6">
+                <CalendarDays className="h-12 w-12 mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Booking System</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Double-booking prevention
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Check-in/check-out
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Calendar view
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Status tracking
+                  </li>
+                </ul>
+              </CardContent>
+            </Card>
 
-          <Card className="border-2 hover:shadow-lg transition-shadow">
-            <CardContent className="pt-6">
-              <DollarSign className="h-12 w-12 mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Payment Processing</h3>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Invoice generation
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Payment tracking
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Revenue reports
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Transaction history
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
+            <Card className="border-2 hover:shadow-lg transition-shadow">
+              <CardContent className="pt-6">
+                <DollarSign className="h-12 w-12 mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Payment Processing</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Invoice generation
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Payment tracking
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Revenue reports
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Transaction history
+                  </li>
+                </ul>
+              </CardContent>
+            </Card>
 
-          <Card className="border-2 hover:shadow-lg transition-shadow">
-            <CardContent className="pt-6">
-              <Users className="h-12 w-12 mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Customer Management</h3>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Customer database
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Contact information
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Booking history
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  Payment tracking
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
+            <Card className="border-2 hover:shadow-lg transition-shadow">
+              <CardContent className="pt-6">
+                <Users className="h-12 w-12 mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Customer Management</h3>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Customer database
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Contact information
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Booking history
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Payment tracking
+                  </li>
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      </div>
 
-      {/* Technical Features */}
-      <div className="bg-muted/50 py-16">
-        <div className="max-w-7xl mx-auto px-4 md:px-8">
-          <h2 className="text-3xl font-bold text-center mb-12">Built for Scale</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="text-center">
-              <Cloud className="h-12 w-12 mx-auto mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Cloud & On-Premise</h3>
-              <p className="text-muted-foreground">
-                Deploy anywhere - cloud or on-premise infrastructure
-              </p>
-            </div>
-            <div className="text-center">
-              <Shield className="h-12 w-12 mx-auto mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Secure Authentication</h3>
-              <p className="text-muted-foreground">
-                Built-in user authentication and access control
-              </p>
-            </div>
-            <div className="text-center">
-              <Package className="h-12 w-12 mx-auto mb-4 text-primary" />
-              <h3 className="text-xl font-semibold mb-2">Modern Stack</h3>
-              <p className="text-muted-foreground">
-                Next.js, TypeScript, Turso DB, and Better Auth
-              </p>
+        {/* Technical Features */}
+        <div className="bg-muted/50 py-16">
+          <div className="max-w-7xl mx-auto px-4 md:px-8">
+            <h2 className="text-3xl font-bold text-center mb-12">Built for Scale</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              <div className="text-center">
+                <Cloud className="h-12 w-12 mx-auto mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Cloud & On-Premise</h3>
+                <p className="text-muted-foreground">
+                  Deploy anywhere - cloud or on-premise infrastructure
+                </p>
+              </div>
+              <div className="text-center">
+                <Shield className="h-12 w-12 mx-auto mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Secure Authentication</h3>
+                <p className="text-muted-foreground">
+                  Built-in user authentication and access control
+                </p>
+              </div>
+              <div className="text-center">
+                <Package className="h-12 w-12 mx-auto mb-4 text-primary" />
+                <h3 className="text-xl font-semibold mb-2">Modern Stack</h3>
+                <p className="text-muted-foreground">
+                  Next.js, TypeScript, Turso DB, and Better Auth
+                </p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* CTA Section */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 text-center">
-        <h2 className="text-3xl font-bold mb-4">Ready to Get Started?</h2>
-        <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-          Join today and streamline your inventory, bookings, and payments all in one place
-        </p>
-        <Link href="/login">
-          <Button size="lg">
-            Start Using the System
-            <ArrowRight className="ml-2 h-5 w-5" />
-          </Button>
-        </Link>
-      </div>
+        {/* CTA Section */}
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 text-center">
+          <h2 className="text-3xl font-bold mb-4">Ready to Get Started?</h2>
+          <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
+            Join today and streamline your inventory, bookings, and payments all in one place
+          </p>
+          <Link href="/login">
+            <Button size="lg">
+              Start Using the System
+              <ArrowRight className="ml-2 h-5 w-5" />
+            </Button>
+          </Link>
+        </div>
 
-      {/* Footer */}
-      <div className="border-t py-8">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 text-center text-sm text-muted-foreground">
-          <p>© 2024 Inventory System. Built with Next.js and Better Auth.</p>
+        {/* Footer */}
+        <div className="border-t py-8">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 text-center text-sm text-muted-foreground">
+            <p>© 2026 {settings.appName}. Built with Next.js and Better Auth.</p>
+          </div>
         </div>
       </div>
     </div>

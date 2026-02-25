@@ -23,8 +23,10 @@ services:
       - .env.docker
     environment:
       - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
+    volumes:
+      - uploads-data:/app/public/uploads
     restart: unless-stopped
 
 volumes:
   db-data:
-
+  uploads-data:
