@@ -5,7 +5,7 @@ WORKDIR /app
 FROM base AS deps
 RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 # Build the Next.js application
 FROM base AS builder
@@ -30,4 +30,3 @@ COPY --from=builder /app/node_modules ./node_modules
 
 EXPOSE 3000
 CMD ["npm", "run", "start"]
-

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Button } from '@/components/ui/button';
 import { Camera, X } from 'lucide-react';
@@ -14,6 +14,23 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
   const [isScanning, setIsScanning] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const [error, setError] = useState<string>('');
+
+  const stopScanner = useCallback(() => {
+    const scanner = scannerRef.current;
+    if (!scanner) {
+      return;
+    }
+
+    scanner
+      .stop()
+      .catch((err) => {
+        console.error('Error stopping scanner:', err);
+      })
+      .finally(() => {
+        scannerRef.current = null;
+        setIsScanning(false);
+      });
+  }, []);
 
   useEffect(() => {
     const startScanner = async () => {
@@ -50,18 +67,7 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
     return () => {
       stopScanner();
     };
-  }, []);
-
-  const stopScanner = () => {
-    if (scannerRef.current && isScanning) {
-      scannerRef.current.stop().then(() => {
-        scannerRef.current = null;
-        setIsScanning(false);
-      }).catch((err) => {
-        console.error('Error stopping scanner:', err);
-      });
-    }
-  };
+  }, [onScan, stopScanner]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
