@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, FolderKanban, Loader2, Plus, RefreshCw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/lib/auth-client';
+import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,17 @@ type ProjectListEntry = {
     name: string;
     email: string;
   } | null;
+  gallery: {
+    assetCount: number;
+    previewAsset: {
+      id: number;
+      fileName: string;
+      mimeType: string | null;
+      nasRelativePath: string | null;
+      storageMode: string;
+    } | null;
+    primaryNasPath: string | null;
+  };
 };
 
 type ProjectDetail = {
@@ -157,6 +169,7 @@ const serviceLabel: Record<ProjectServiceType, string> = {
 
 export default function ProjectsPage() {
   const { data: session, isPending } = useSession();
+  const { settings } = useAppSettings();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -495,6 +508,14 @@ export default function ProjectsPage() {
     };
   }, [projectRows]);
 
+  const toNasFileUrl = (relativePath: string | null) => {
+    if (!relativePath) return null;
+    const root = (settings.nasRootPath || '').replace(/\/+$/, '');
+    const rel = relativePath.replace(/^\/+/, '');
+    if (!root) return null;
+    return `file://${encodeURI(`${root}/${rel}`)}`;
+  };
+
   if (isPending || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -615,6 +636,81 @@ export default function ProjectsPage() {
             </button>
           ))}
         </div>
+
+        <Card className="bg-black/40 border-white/10">
+          <CardHeader>
+            <CardTitle className="text-white">Project Gallery</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {projectRows.length === 0 ? (
+              <div className="text-sm text-white/70 py-8 text-center">
+                No projects available for gallery preview.
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {projectRows.map((entry) => {
+                  const preview = entry.gallery?.previewAsset;
+                  const nasUrl = toNasFileUrl(entry.gallery?.primaryNasPath || preview?.nasRelativePath || null);
+                  const canPreviewImage = !!preview && (preview.mimeType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)$/i.test(preview.fileName));
+                  return (
+                    <div
+                      key={entry.project.id}
+                      className="rounded-md border border-white/15 bg-black/50 overflow-hidden"
+                    >
+                      <div className="h-32 bg-black/70 relative">
+                        {preview && canPreviewImage ? (
+                          <img
+                            src={`/api/projects/assets/${preview.id}/preview`}
+                            alt={entry.project.title}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full flex items-center justify-center text-white/50 text-xs">
+                            No preview image
+                          </div>
+                        )}
+                      </div>
+                      <div className="p-2 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-white/75 truncate">{entry.project.projectCode}</p>
+                          <Badge className={statusBadgeClass[entry.project.status]}>
+                            {statusLabel[entry.project.status]}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-white truncate">{entry.project.title}</p>
+                        <p className="text-xs text-white/60 truncate">
+                          {entry.customer?.name || 'Unknown customer'} • {entry.gallery.assetCount} assets
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-white/20 text-white"
+                            onClick={() => setSelectedProjectId(entry.project.id)}
+                          >
+                            Open
+                          </Button>
+                          {nasUrl ? (
+                            <a
+                              href={nasUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs underline text-white/80 hover:text-white truncate"
+                            >
+                              NAS Link
+                            </a>
+                          ) : (
+                            <span className="text-xs text-white/40">NAS unavailable</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid lg:grid-cols-5 gap-4">
           <Card className="lg:col-span-2 bg-black/40 border-white/10">

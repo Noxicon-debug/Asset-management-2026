@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '@/db';
-import { bookings, customers, projects } from '@/db/schema';
+import { bookings, customers, projectAssets, projects } from '@/db/schema';
 import {
   ProjectServiceType,
   isProjectServiceType,
@@ -71,7 +71,70 @@ export async function GET(request: NextRequest) {
             .leftJoin(customers, eq(projects.customerId, customers.id))
             .orderBy(desc(projects.updatedAt));
 
-    return NextResponse.json(rows);
+    const projectIds = rows.map((row) => row.project.id);
+    const assetRows =
+      projectIds.length === 0
+        ? []
+        : await db
+            .select({
+              id: projectAssets.id,
+              projectId: projectAssets.projectId,
+              fileName: projectAssets.fileName,
+              mimeType: projectAssets.mimeType,
+              nasRelativePath: projectAssets.nasRelativePath,
+              storageMode: projectAssets.storageMode,
+              createdAt: projectAssets.createdAt,
+            })
+            .from(projectAssets)
+            .where(inArray(projectAssets.projectId, projectIds))
+            .orderBy(desc(projectAssets.createdAt));
+
+    const looksLikeImage = (asset: { fileName: string; mimeType: string | null }) => {
+      if (asset.mimeType?.startsWith('image/')) return true;
+      const normalized = asset.fileName.toLowerCase();
+      return (
+        normalized.endsWith('.png') ||
+        normalized.endsWith('.jpg') ||
+        normalized.endsWith('.jpeg') ||
+        normalized.endsWith('.webp') ||
+        normalized.endsWith('.gif') ||
+        normalized.endsWith('.svg')
+      );
+    };
+
+    const assetMap = new Map<number, typeof assetRows>();
+    for (const asset of assetRows) {
+      const existing = assetMap.get(asset.projectId) || [];
+      existing.push(asset);
+      assetMap.set(asset.projectId, existing);
+    }
+
+    const payload = rows.map((row) => {
+      const projectAssetsForRow = assetMap.get(row.project.id) || [];
+      const previewAsset =
+        projectAssetsForRow.find((asset) => looksLikeImage(asset)) ||
+        projectAssetsForRow[0] ||
+        null;
+
+      return {
+        ...row,
+        gallery: {
+          assetCount: projectAssetsForRow.length,
+          previewAsset: previewAsset
+            ? {
+                id: previewAsset.id,
+                fileName: previewAsset.fileName,
+                mimeType: previewAsset.mimeType,
+                nasRelativePath: previewAsset.nasRelativePath,
+                storageMode: previewAsset.storageMode,
+              }
+            : null,
+          primaryNasPath: previewAsset?.nasRelativePath || null,
+        },
+      };
+    });
+
+    return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
       { error: (error as Error).message || 'Failed to load projects' },
