@@ -23,6 +23,9 @@
 # misc
 .DS_Store
 *.pem
+.env
+.env.*
+!.env.docker.example
 
 # debug
 npm-debug.log*
