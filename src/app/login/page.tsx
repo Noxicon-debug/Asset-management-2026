@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authClient, useSession } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
@@ -13,6 +13,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LogIn, UserPlus, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
+
+type LoginCmsContent = {
+  appName: string | null;
+  appTagline: string | null;
+  cardTitle: string | null;
+  cardDescription: string | null;
+  legalText: string | null;
+};
 
 function LoginPageFallback() {
   return (
@@ -31,6 +39,7 @@ function LoginPageContent() {
   const { data: session, isPending } = useSession();
   const { settings } = useAppSettings();
   const [loading, setLoading] = useState(false);
+  const [cmsContent, setCmsContent] = useState<LoginCmsContent | null>(null);
   const [loginData, setLoginData] = useState({
     email: '',
     password: '',
@@ -44,6 +53,45 @@ function LoginPageContent() {
   });
 
   const redirectPath = getSafeNextPath(searchParams.get('next')) || '/dashboard';
+
+  useEffect(() => {
+    let mounted = true;
+    const controller = new AbortController();
+    const loadCmsContent = async () => {
+      try {
+        const response = await fetch('/api/cms/public?scope=login', {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (!mounted) return;
+        setCmsContent(payload?.content || null);
+      } catch (error) {
+        if ((error as Error).name !== 'AbortError') {
+          console.error('Login CMS fetch error:', error);
+        }
+      }
+    };
+
+    void loadCmsContent();
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, []);
+
+  const copy = useMemo(
+    () => ({
+      appName: cmsContent?.appName || settings.appName,
+      appTagline: cmsContent?.appTagline || settings.appTagline,
+      cardTitle: cmsContent?.cardTitle || 'Welcome',
+      cardDescription: cmsContent?.cardDescription || 'Login or create an account to get started',
+      legalText:
+        cmsContent?.legalText ||
+        'By continuing, you agree to our Terms of Service and Privacy Policy',
+    }),
+    [cmsContent, settings.appName, settings.appTagline]
+  );
 
   useEffect(() => {
     if (!isPending && session?.user) {
@@ -153,18 +201,18 @@ function LoginPageContent() {
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2 text-2xl font-bold mb-2">
             <Package className="h-8 w-8" />
-            {settings.appName}
+            {copy.appName}
           </Link>
           <p className="text-muted-foreground">
-            {settings.appTagline}
+            {copy.appTagline}
           </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Welcome</CardTitle>
+            <CardTitle>{copy.cardTitle}</CardTitle>
             <CardDescription>
-              Login or create an account to get started
+              {copy.cardDescription}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -277,7 +325,7 @@ function LoginPageContent() {
         </Card>
 
         <p className="text-center text-sm text-muted-foreground mt-4">
-          By continuing, you agree to our Terms of Service and Privacy Policy
+          {copy.legalText}
         </p>
       </div>
     </div>

@@ -87,6 +87,48 @@ export const inventoryItems = pgTable('inventory_items', {
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
+// Inventory activity audit table
+export const inventoryActivity = pgTable('inventory_activity', {
+  id: serial('id').primaryKey(),
+  inventoryItemId: integer('inventory_item_id')
+    .notNull()
+    .references(() => inventoryItems.id, { onDelete: 'cascade' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  quantity: integer('quantity').notNull().default(1),
+  source: text('source').notNull().default('manual'),
+  message: text('message'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Inventory batch import runs
+export const inventoryImportRuns = pgTable('inventory_import_runs', {
+  id: serial('id').primaryKey(),
+  fileName: text('file_name').notNull(),
+  fileFormat: text('file_format').notNull(), // csv | xlsx
+  itemType: text('item_type').notNull(), // fixed_asset | consumable
+  totalRows: integer('total_rows').notNull().default(0),
+  createdCount: integer('created_count').notNull().default(0),
+  updatedCount: integer('updated_count').notNull().default(0),
+  failedCount: integer('failed_count').notNull().default(0),
+  status: text('status').notNull().default('completed'),
+  uploadedBy: text('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// Inventory batch import row-level errors
+export const inventoryImportErrors = pgTable('inventory_import_errors', {
+  id: serial('id').primaryKey(),
+  runId: integer('run_id')
+    .notNull()
+    .references(() => inventoryImportRuns.id, { onDelete: 'cascade' }),
+  rowNumber: integer('row_number').notNull(),
+  barcode: text('barcode'),
+  message: text('message').notNull(),
+  rawRow: text('raw_row'),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
 // Packages table
 export const packages = pgTable('packages', {
   id: serial('id').primaryKey(),
@@ -474,8 +516,31 @@ export const appSettings = pgTable('app_settings', {
   activityRetentionDays: integer('activity_retention_days').notNull().default(180),
   conflictRetentionDays: integer('conflict_retention_days').notNull().default(180),
   tombstoneRetentionDays: integer('tombstone_retention_days').notNull().default(90),
+  cmsEnabled: boolean('cms_enabled').notNull().default(false),
+  cmsProvider: text('cms_provider').notNull().default('generic'),
+  cmsBaseUrl: text('cms_base_url'),
+  cmsContentEndpoint: text('cms_content_endpoint'),
+  cmsCacheTtlSeconds: integer('cms_cache_ttl_seconds').notNull().default(300),
+  cmsWebhookEnabled: boolean('cms_webhook_enabled').notNull().default(true),
+  cmsLastSyncedAt: timestamp('cms_last_synced_at', { withTimezone: false }),
+  cmsSyncStatus: text('cms_sync_status').notNull().default('idle'),
+  cmsSyncError: text('cms_sync_error'),
+  cmsApiTokenEncrypted: text('cms_api_token_encrypted'),
+  cmsWebhookSecretEncrypted: text('cms_webhook_secret_encrypted'),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+// CMS content cache scoped by page (home/login)
+export const cmsContentCache = pgTable('cms_content_cache', {
+  id: serial('id').primaryKey(),
+  scope: text('scope').notNull().unique(), // home | login
+  payload: text('payload').notNull(),
+  etag: text('etag'),
+  lastModified: text('last_modified'),
+  fetchedAt: timestamp('fetched_at', { withTimezone: false }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: false }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).notNull().defaultNow(),
 });
 
 // Hybrid sync trusted peers (cloud side)

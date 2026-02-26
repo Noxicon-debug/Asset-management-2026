@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   BookOpenCheck,
+  Camera,
   CheckCircle2,
   Circle,
   Clock3,
@@ -29,6 +30,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import BarcodeScanner from '@/components/BarcodeScanner';
 import { BOOKING_LIFECYCLE_STATUSES } from '@/lib/booking-types';
 
 type BookingStatus = (typeof BOOKING_LIFECYCLE_STATUSES)[number];
@@ -113,6 +115,31 @@ type PackageOption = {
   components: Array<{ itemName: string; quantity: number }>;
 };
 
+type BookingScanCandidate = {
+  bookingId: number;
+  status: BookingStatus;
+  targetType: 'asset' | 'package';
+  customerName: string;
+  targetName: string;
+  startDate: string;
+  endDate: string;
+  projectCode: string | null;
+  matchType: 'asset' | 'package_component';
+  componentName: string | null;
+};
+
+type BookingScanResolution = {
+  barcode: string;
+  action: 'checkin' | 'checkout';
+  scannedItem: {
+    id: number;
+    name: string;
+    barcode: string | null;
+    itemType: string;
+  };
+  candidates: BookingScanCandidate[];
+};
+
 const statusLabels: Record<BookingStatus, string> = {
   draft: 'Draft',
   confirmed: 'Confirmed',
@@ -152,6 +179,12 @@ export default function BookingOperationsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [scannerAction, setScannerAction] = useState<'checkin' | 'checkout'>('checkin');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannedBarcodeInput, setScannedBarcodeInput] = useState('');
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scanResolution, setScanResolution] = useState<BookingScanResolution | null>(null);
+  const [candidateDialogOpen, setCandidateDialogOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     targetType: 'asset' as 'asset' | 'package',
     customerId: '',
@@ -450,6 +483,100 @@ export default function BookingOperationsPage() {
     }
   };
 
+  const executeScanTransition = async (payload: {
+    bookingId: number;
+    barcode: string;
+    action: 'checkin' | 'checkout';
+  }) => {
+    const response = await fetch('/api/bookings/scan/transition', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(body?.error || 'Failed to process scan transition');
+    }
+    return body as BookingRecord;
+  };
+
+  const resolveScanCandidates = async (
+    barcode: string,
+    action: 'checkin' | 'checkout'
+  ) => {
+    const cleaned = barcode.trim();
+    if (!cleaned) {
+      toast.error('Barcode is required');
+      return;
+    }
+
+    try {
+      setScanLoading(true);
+      const response = await fetch(
+        `/api/bookings/scan/${encodeURIComponent(cleaned)}?action=${action}`
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(body?.error || 'Failed to resolve barcode candidates');
+      }
+
+      const resolution = body as BookingScanResolution;
+      setScanResolution(resolution);
+
+      if (!resolution.candidates || resolution.candidates.length === 0) {
+        toast.info('No matching booking candidates found for this barcode/action');
+        return;
+      }
+
+      if (resolution.candidates.length === 1) {
+        const onlyCandidate = resolution.candidates[0];
+        const updated = await executeScanTransition({
+          bookingId: onlyCandidate.bookingId,
+          barcode: cleaned,
+          action,
+        });
+        toast.success(`Booking #${onlyCandidate.bookingId} ${action} completed`);
+        await fetchAll();
+        setSelectedId(updated?.booking?.id || onlyCandidate.bookingId);
+        return;
+      }
+
+      setCandidateDialogOpen(true);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to resolve scan');
+      console.error(error);
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
+  const handleScannerDecoded = async (barcode: string) => {
+    setScannerOpen(false);
+    setScannedBarcodeInput(barcode);
+    await resolveScanCandidates(barcode, scannerAction);
+  };
+
+  const handleCandidateSelection = async (candidate: BookingScanCandidate) => {
+    if (!scanResolution) return;
+    try {
+      setScanLoading(true);
+      const updated = await executeScanTransition({
+        bookingId: candidate.bookingId,
+        barcode: scanResolution.barcode,
+        action: scanResolution.action,
+      });
+      toast.success(`Booking #${candidate.bookingId} ${scanResolution.action} completed`);
+      setCandidateDialogOpen(false);
+      await fetchAll();
+      setSelectedId(updated?.booking?.id || candidate.bookingId);
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to apply selected candidate');
+      console.error(error);
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
   if (isPending || loading) {
     return (
       <div
@@ -706,6 +833,59 @@ export default function BookingOperationsPage() {
               </button>
             ))}
           </div>
+
+          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+            <CardHeader>
+              <CardTitle className="text-white text-base">Scan Check-In / Check-Out</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={scannerAction}
+                  onChange={(event) =>
+                    setScannerAction(event.target.value as 'checkin' | 'checkout')
+                  }
+                  className="h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                >
+                  <option value="checkin">Check-In</option>
+                  <option value="checkout">Check-Out</option>
+                </select>
+                <Input
+                  placeholder="Scan or enter barcode..."
+                  value={scannedBarcodeInput}
+                  onChange={(event) => setScannedBarcodeInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    void resolveScanCandidates(scannedBarcodeInput, scannerAction);
+                  }}
+                  className="max-w-sm bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void resolveScanCandidates(scannedBarcodeInput, scannerAction)}
+                  disabled={scanLoading}
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  {scanLoading ? 'Resolving...' : 'Resolve'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setScannerOpen(true)}
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Scan Barcode
+                </Button>
+              </div>
+              <p className="text-xs text-white/60">
+                Asset barcode matches direct bookings. Package bookings match component barcodes and
+                show a candidate picker when multiple bookings qualify.
+              </p>
+            </CardContent>
+          </Card>
 
           <div className="grid lg:grid-cols-5 gap-4">
             <Card className="lg:col-span-2 bg-black/40 backdrop-blur-md border-white/10">
@@ -979,6 +1159,44 @@ export default function BookingOperationsPage() {
           </div>
         </div>
       </div>
+
+      <Dialog open={candidateDialogOpen} onOpenChange={setCandidateDialogOpen}>
+        <DialogContent className="max-w-2xl bg-black/95 border-white/20 text-white">
+          <DialogHeader>
+            <DialogTitle className="text-white">Select Booking Candidate</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+            {scanResolution?.candidates.map((candidate) => (
+              <button
+                key={candidate.bookingId}
+                type="button"
+                className="w-full text-left rounded-md border border-white/20 p-3 hover:bg-white/5"
+                onClick={() => void handleCandidateSelection(candidate)}
+                disabled={scanLoading}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-medium">
+                    Booking #{candidate.bookingId} • {candidate.customerName}
+                  </p>
+                  <Badge variant="secondary">{statusLabels[candidate.status]}</Badge>
+                </div>
+                <p className="text-xs text-white/70 mt-1">
+                  Target: {candidate.targetName}
+                  {candidate.componentName ? ` (Component: ${candidate.componentName})` : ''}
+                </p>
+                <p className="text-xs text-white/60 mt-1">
+                  {new Date(candidate.startDate).toLocaleString()} -{' '}
+                  {new Date(candidate.endDate).toLocaleString()}
+                </p>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {scannerOpen && (
+        <BarcodeScanner onScan={handleScannerDecoded} onClose={() => setScannerOpen(false)} />
+      )}
     </div>
   );
 }

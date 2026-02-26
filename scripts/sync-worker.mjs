@@ -13,21 +13,32 @@ const loadIntervalsFromSettings = async () => {
         bookingIntervalSeconds: defaultIntervalSeconds,
         hybridIntervalSeconds: defaultIntervalSeconds,
         hybridEnabled: false,
+        cmsEnabled: false,
+        cmsCacheTtlSeconds: 300,
+        cmsLastSyncedAt: null,
       };
     }
     const body = await response.json();
     const bookingInterval = Number(body?.bookingSyncIntervalSeconds || defaultIntervalSeconds);
     const hybridInterval = Number(body?.hybridSyncIntervalSeconds || defaultIntervalSeconds);
+    const cmsCacheTtl = Number(body?.cmsCacheTtlSeconds || 300);
     return {
       bookingIntervalSeconds: Math.max(minIntervalSeconds, Math.round(bookingInterval)),
       hybridIntervalSeconds: Math.max(minIntervalSeconds, Math.round(hybridInterval)),
       hybridEnabled: !!body?.hybridSyncEnabled,
+      cmsEnabled: !!body?.cmsEnabled,
+      cmsCacheTtlSeconds: Math.max(minIntervalSeconds, Math.round(cmsCacheTtl)),
+      cmsLastSyncedAt:
+        typeof body?.cmsLastSyncedAt === 'string' ? body.cmsLastSyncedAt : null,
     };
   } catch {
     return {
       bookingIntervalSeconds: defaultIntervalSeconds,
       hybridIntervalSeconds: defaultIntervalSeconds,
       hybridEnabled: false,
+      cmsEnabled: false,
+      cmsCacheTtlSeconds: 300,
+      cmsLastSyncedAt: null,
     };
   }
 };
@@ -66,6 +77,23 @@ const triggerHybridSync = async () => {
   return payload;
 };
 
+const triggerCmsSync = async () => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (workerKey) headers['x-sync-worker-key'] = workerKey;
+
+  const response = await fetch(`${targetBaseUrl}/api/cms/sync`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ scopes: ['home', 'login'] }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.error || `CMS sync failed with status ${response.status}`);
+  }
+  return payload;
+};
+
 const run = async () => {
   console.log(`[sync-worker] Starting. Target: ${targetBaseUrl}`);
   if (!workerKey) {
@@ -74,6 +102,7 @@ const run = async () => {
 
   let lastBookingSyncAt = 0;
   let lastHybridSyncAt = 0;
+  let lastCmsSyncAt = 0;
 
   while (true) {
     const settings = await loadIntervalsFromSettings();
@@ -81,6 +110,7 @@ const run = async () => {
 
     const bookingIntervalMs = settings.bookingIntervalSeconds * 1000;
     const hybridIntervalMs = settings.hybridIntervalSeconds * 1000;
+    const cmsIntervalMs = settings.cmsCacheTtlSeconds * 1000;
 
     try {
       if (now - lastBookingSyncAt >= bookingIntervalMs) {
@@ -116,6 +146,28 @@ const run = async () => {
       }
     }
 
+    if (settings.cmsEnabled) {
+      try {
+        const settingsLastSyncAt = settings.cmsLastSyncedAt
+          ? Date.parse(settings.cmsLastSyncedAt)
+          : 0;
+        const lastKnownSyncAt = Math.max(lastCmsSyncAt, Number.isFinite(settingsLastSyncAt) ? settingsLastSyncAt : 0);
+
+        if (now - lastKnownSyncAt >= cmsIntervalMs) {
+          const cmsResult = await triggerCmsSync();
+          lastCmsSyncAt = Date.now();
+          const failedCount = Array.isArray(cmsResult?.failed) ? cmsResult.failed.length : 0;
+          console.log(
+            `[sync-worker] CMS sync completed (synced=${Array.isArray(cmsResult?.synced) ? cmsResult.synced.join(',') : 'none'}, failed=${failedCount})`
+          );
+        }
+      } catch (error) {
+        console.error(
+          `[sync-worker] cms ${new Date().toISOString()} ${(error && error.message) || error}`
+        );
+      }
+    }
+
     const nowAfterRun = Date.now();
     const nextBookingDelay = Math.max(
       1000,
@@ -124,8 +176,19 @@ const run = async () => {
     const nextHybridDelay = settings.hybridEnabled
       ? Math.max(1000, hybridIntervalMs - (nowAfterRun - lastHybridSyncAt))
       : nextBookingDelay;
+    const nextCmsDelay = settings.cmsEnabled
+      ? Math.max(
+          1000,
+          cmsIntervalMs -
+            (nowAfterRun -
+              Math.max(
+                lastCmsSyncAt,
+                settings.cmsLastSyncedAt ? Date.parse(settings.cmsLastSyncedAt) || 0 : 0
+              ))
+        )
+      : nextBookingDelay;
 
-    await sleep(Math.min(nextBookingDelay, nextHybridDelay));
+    await sleep(Math.min(nextBookingDelay, nextHybridDelay, nextCmsDelay));
   }
 };
 

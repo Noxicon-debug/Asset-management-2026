@@ -5,12 +5,14 @@ export const BACKGROUND_MODES = ['gradient', 'image', 'solid'] as const;
 export const DENSITIES = ['compact', 'comfortable', 'spacious'] as const;
 export const RADII = ['sm', 'md', 'lg'] as const;
 export const DEPLOYMENT_MODES = ['standalone', 'cloud_hub', 'onprem_edge'] as const;
+export const CMS_PROVIDERS = ['generic'] as const;
 
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
 export type DensityMode = (typeof DENSITIES)[number];
 export type RadiusMode = (typeof RADII)[number];
 export type DeploymentMode = (typeof DEPLOYMENT_MODES)[number];
+export type CmsProvider = (typeof CMS_PROVIDERS)[number];
 
 export type AppSettings = {
   syncUuid: string;
@@ -58,6 +60,15 @@ export type AppSettings = {
   activityRetentionDays: number;
   conflictRetentionDays: number;
   tombstoneRetentionDays: number;
+  cmsEnabled: boolean;
+  cmsProvider: CmsProvider;
+  cmsBaseUrl: string | null;
+  cmsContentEndpoint: string;
+  cmsCacheTtlSeconds: number;
+  cmsWebhookEnabled: boolean;
+  cmsLastSyncedAt: Date | null;
+  cmsSyncStatus: string;
+  cmsSyncError: string | null;
   updatedBy: string | null;
   updatedAt: Date;
 };
@@ -89,6 +100,10 @@ export type AppSettingsPublicResponse = Pick<
   | 'bookingSyncIntervalSeconds'
   | 'hybridSyncEnabled'
   | 'hybridSyncIntervalSeconds'
+  | 'cmsEnabled'
+  | 'cmsCacheTtlSeconds'
+  | 'cmsLastSyncedAt'
+  | 'cmsSyncStatus'
   | 'maintenanceMode'
   | 'readOnlyMode'
   | 'maintenanceBanner'
@@ -144,6 +159,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   activityRetentionDays: 180,
   conflictRetentionDays: 180,
   tombstoneRetentionDays: 90,
+  cmsEnabled: false,
+  cmsProvider: 'generic',
+  cmsBaseUrl: null,
+  cmsContentEndpoint: '/content',
+  cmsCacheTtlSeconds: 300,
+  cmsWebhookEnabled: true,
+  cmsLastSyncedAt: null,
+  cmsSyncStatus: 'idle',
+  cmsSyncError: null,
   updatedBy: null,
   updatedAt: new Date(0),
 };
@@ -222,6 +246,14 @@ const sanitizeOptionalHttpsUrl = (value: unknown): string | null => {
     return null;
   }
   return null;
+};
+
+const sanitizeCmsEndpoint = (value: unknown, fallback: string): string => {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  if (!trimmed.startsWith('/')) return fallback;
+  return trimmed.slice(0, 200);
 };
 
 export const normalizeAppSettings = (
@@ -396,6 +428,31 @@ export const normalizeAppSettings = (
     1,
     3650
   ),
+  cmsEnabled:
+    typeof row?.cmsEnabled === 'boolean' ? row.cmsEnabled : DEFAULT_APP_SETTINGS.cmsEnabled,
+  cmsProvider: isAllowedValue(row?.cmsProvider, CMS_PROVIDERS)
+    ? row.cmsProvider
+    : DEFAULT_APP_SETTINGS.cmsProvider,
+  cmsBaseUrl: sanitizeOptionalHttpsUrl(row?.cmsBaseUrl),
+  cmsContentEndpoint: sanitizeCmsEndpoint(
+    row?.cmsContentEndpoint,
+    DEFAULT_APP_SETTINGS.cmsContentEndpoint
+  ),
+  cmsCacheTtlSeconds: clamp(
+    Number.isFinite(row?.cmsCacheTtlSeconds as number)
+      ? Number(row?.cmsCacheTtlSeconds)
+      : DEFAULT_APP_SETTINGS.cmsCacheTtlSeconds,
+    10,
+    86400
+  ),
+  cmsWebhookEnabled:
+    typeof row?.cmsWebhookEnabled === 'boolean'
+      ? row.cmsWebhookEnabled
+      : DEFAULT_APP_SETTINGS.cmsWebhookEnabled,
+  cmsLastSyncedAt:
+    row?.cmsLastSyncedAt instanceof Date ? row.cmsLastSyncedAt : DEFAULT_APP_SETTINGS.cmsLastSyncedAt,
+  cmsSyncStatus: sanitizeText(row?.cmsSyncStatus, DEFAULT_APP_SETTINGS.cmsSyncStatus, 40),
+  cmsSyncError: toNullableText(row?.cmsSyncError),
   updatedBy: row?.updatedBy ?? null,
   updatedAt:
     row?.updatedAt instanceof Date ? row.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
@@ -605,6 +662,63 @@ export const validateSettingsUpdate = (
     }
   }
 
+  if ('cmsEnabled' in raw) {
+    if (typeof raw.cmsEnabled !== 'boolean') {
+      errors.push('cmsEnabled must be a boolean');
+    } else {
+      data.cmsEnabled = raw.cmsEnabled;
+    }
+  }
+
+  if ('cmsProvider' in raw) {
+    if (isAllowedValue(raw.cmsProvider, CMS_PROVIDERS)) {
+      data.cmsProvider = raw.cmsProvider;
+    } else {
+      errors.push(`cmsProvider must be one of: ${CMS_PROVIDERS.join(', ')}`);
+    }
+  }
+
+  if ('cmsBaseUrl' in raw) {
+    const rawValue = raw.cmsBaseUrl;
+    const sanitized = sanitizeOptionalHttpsUrl(rawValue);
+    const hasInput =
+      rawValue !== null &&
+      rawValue !== undefined &&
+      (typeof rawValue !== 'string' || rawValue.trim() !== '');
+    if (hasInput && !sanitized) {
+      errors.push('cmsBaseUrl must be a valid http(s) URL');
+    } else {
+      data.cmsBaseUrl = sanitized;
+    }
+  }
+
+  if ('cmsContentEndpoint' in raw) {
+    if (typeof raw.cmsContentEndpoint !== 'string' || !raw.cmsContentEndpoint.trim()) {
+      errors.push('cmsContentEndpoint must be a non-empty string');
+    } else if (!raw.cmsContentEndpoint.trim().startsWith('/')) {
+      errors.push('cmsContentEndpoint must start with "/"');
+    } else {
+      data.cmsContentEndpoint = raw.cmsContentEndpoint.trim().slice(0, 200);
+    }
+  }
+
+  if ('cmsCacheTtlSeconds' in raw) {
+    const numberValue = Number(raw.cmsCacheTtlSeconds);
+    if (!Number.isFinite(numberValue)) {
+      errors.push('cmsCacheTtlSeconds must be a number');
+    } else {
+      data.cmsCacheTtlSeconds = clamp(Math.round(numberValue), 10, 86400);
+    }
+  }
+
+  if ('cmsWebhookEnabled' in raw) {
+    if (typeof raw.cmsWebhookEnabled !== 'boolean') {
+      errors.push('cmsWebhookEnabled must be a boolean');
+    } else {
+      data.cmsWebhookEnabled = raw.cmsWebhookEnabled;
+    }
+  }
+
   const numberFields: Array<
     [
       keyof Pick<
@@ -730,6 +844,10 @@ export const toPublicSettingsResponse = (
   maintenanceMode: settings.maintenanceMode,
   readOnlyMode: settings.readOnlyMode,
   maintenanceBanner: settings.maintenanceBanner,
+  cmsEnabled: settings.cmsEnabled,
+  cmsCacheTtlSeconds: settings.cmsCacheTtlSeconds,
+  cmsLastSyncedAt: settings.cmsLastSyncedAt,
+  cmsSyncStatus: settings.cmsSyncStatus,
   updatedAt: settings.updatedAt,
 });
 

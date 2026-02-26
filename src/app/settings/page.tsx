@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Save, ShieldCheck, Upload } from 'lucide-react';
+import { RefreshCw, Save, ShieldCheck, Upload } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -57,6 +57,12 @@ type EditableSettingsForm = {
   activityRetentionDays: number;
   conflictRetentionDays: number;
   tombstoneRetentionDays: number;
+  cmsEnabled: boolean;
+  cmsProvider: 'generic';
+  cmsBaseUrl: string;
+  cmsContentEndpoint: string;
+  cmsCacheTtlSeconds: number;
+  cmsWebhookEnabled: boolean;
 };
 
 type HybridPeer = {
@@ -71,7 +77,8 @@ type HybridPeer = {
 export default function SettingsPage() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
-  const { settings, isLoading, isSaving, saveSettings, uploadAsset } = useAppSettings();
+  const { settings, isLoading, isSaving, saveSettings, uploadAsset, refreshSettings } =
+    useAppSettings();
 
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [roleLoading, setRoleLoading] = useState(true);
@@ -107,9 +114,13 @@ export default function SettingsPage() {
     lastError: null,
   });
   const [runningHybridSync, setRunningHybridSync] = useState(false);
+  const [runningCmsSync, setRunningCmsSync] = useState(false);
   const [savingHybridCredentials, setSavingHybridCredentials] = useState(false);
+  const [savingCmsCredentials, setSavingCmsCredentials] = useState(false);
   const [hybridApiKeyInput, setHybridApiKeyInput] = useState('');
   const [hybridPeerNodeIdInput, setHybridPeerNodeIdInput] = useState('');
+  const [cmsApiTokenInput, setCmsApiTokenInput] = useState('');
+  const [cmsWebhookSecretInput, setCmsWebhookSecretInput] = useState('');
   const [hybridPeers, setHybridPeers] = useState<HybridPeer[]>([]);
   const [hybridPeersLoading, setHybridPeersLoading] = useState(false);
   const [newPeerNodeId, setNewPeerNodeId] = useState('');
@@ -160,6 +171,12 @@ export default function SettingsPage() {
     activityRetentionDays: settings.activityRetentionDays,
     conflictRetentionDays: settings.conflictRetentionDays,
     tombstoneRetentionDays: settings.tombstoneRetentionDays,
+    cmsEnabled: settings.cmsEnabled,
+    cmsProvider: settings.cmsProvider,
+    cmsBaseUrl: settings.cmsBaseUrl || '',
+    cmsContentEndpoint: settings.cmsContentEndpoint,
+    cmsCacheTtlSeconds: settings.cmsCacheTtlSeconds,
+    cmsWebhookEnabled: settings.cmsWebhookEnabled,
   });
 
   const canEdit = role === 'admin';
@@ -210,6 +227,12 @@ export default function SettingsPage() {
       activityRetentionDays: settings.activityRetentionDays,
       conflictRetentionDays: settings.conflictRetentionDays,
       tombstoneRetentionDays: settings.tombstoneRetentionDays,
+      cmsEnabled: settings.cmsEnabled,
+      cmsProvider: settings.cmsProvider,
+      cmsBaseUrl: settings.cmsBaseUrl || '',
+      cmsContentEndpoint: settings.cmsContentEndpoint,
+      cmsCacheTtlSeconds: settings.cmsCacheTtlSeconds,
+      cmsWebhookEnabled: settings.cmsWebhookEnabled,
     });
   }, [settings]);
 
@@ -432,7 +455,13 @@ export default function SettingsPage() {
       form.maintenanceBanner !== settings.maintenanceBanner ||
       form.activityRetentionDays !== settings.activityRetentionDays ||
       form.conflictRetentionDays !== settings.conflictRetentionDays ||
-      form.tombstoneRetentionDays !== settings.tombstoneRetentionDays,
+      form.tombstoneRetentionDays !== settings.tombstoneRetentionDays ||
+      form.cmsEnabled !== settings.cmsEnabled ||
+      form.cmsProvider !== settings.cmsProvider ||
+      form.cmsBaseUrl !== (settings.cmsBaseUrl || '') ||
+      form.cmsContentEndpoint !== settings.cmsContentEndpoint ||
+      form.cmsCacheTtlSeconds !== settings.cmsCacheTtlSeconds ||
+      form.cmsWebhookEnabled !== settings.cmsWebhookEnabled,
     [form, settings]
   );
 
@@ -484,6 +513,12 @@ export default function SettingsPage() {
       activityRetentionDays: form.activityRetentionDays,
       conflictRetentionDays: form.conflictRetentionDays,
       tombstoneRetentionDays: form.tombstoneRetentionDays,
+      cmsEnabled: form.cmsEnabled,
+      cmsProvider: form.cmsProvider,
+      cmsBaseUrl: form.cmsBaseUrl || null,
+      cmsContentEndpoint: form.cmsContentEndpoint,
+      cmsCacheTtlSeconds: form.cmsCacheTtlSeconds,
+      cmsWebhookEnabled: form.cmsWebhookEnabled,
     });
 
     if (!result.ok) {
@@ -491,6 +526,64 @@ export default function SettingsPage() {
       return;
     }
     toast.success('Settings updated');
+  };
+
+  const handleCmsSync = async () => {
+    try {
+      setRunningCmsSync(true);
+      const response = await fetch('/api/cms/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scopes: ['home', 'login'],
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to run CMS sync');
+      }
+      toast.success('CMS content synced');
+      await refreshSettings();
+      await router.refresh();
+    } catch (error) {
+      toast.error((error as Error).message || 'CMS sync failed');
+    } finally {
+      setRunningCmsSync(false);
+    }
+  };
+
+  const handleSaveCmsCredentials = async () => {
+    if (!canEdit) return;
+    const cmsApiToken = cmsApiTokenInput.trim();
+    const cmsWebhookSecret = cmsWebhookSecretInput.trim();
+
+    if (!cmsApiToken && !cmsWebhookSecret) {
+      toast.error('Provide a CMS API token and/or webhook secret');
+      return;
+    }
+
+    try {
+      setSavingCmsCredentials(true);
+      const response = await fetch('/api/settings/admin/cms-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cmsApiToken,
+          cmsWebhookSecret,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to store CMS credentials');
+      }
+      setCmsApiTokenInput('');
+      setCmsWebhookSecretInput('');
+      toast.success('CMS credentials stored');
+    } catch (error) {
+      toast.error((error as Error).message || 'Failed to store CMS credentials');
+    } finally {
+      setSavingCmsCredentials(false);
+    }
   };
 
   const handleHybridSyncRun = async () => {
@@ -1181,6 +1274,163 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Headless CMS (Public Content)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid md:grid-cols-2 gap-4">
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable CMS Overrides</p>
+                  <p className="text-xs text-muted-foreground">
+                    Use CMS content for Home/Login public copy.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.cmsEnabled}
+                  onChange={(event) => setField('cmsEnabled', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Webhook Trigger</p>
+                  <p className="text-xs text-muted-foreground">
+                    Allow signed CMS webhooks to refresh scoped cache.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={form.cmsWebhookEnabled}
+                  onChange={(event) => setField('cmsWebhookEnabled', event.target.checked)}
+                  disabled={!canEdit}
+                />
+              </label>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="cms-provider">CMS Provider</Label>
+                <select
+                  id="cms-provider"
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                  value={form.cmsProvider}
+                  onChange={(event) =>
+                    setField(
+                      'cmsProvider',
+                      (event.target.value || 'generic') as EditableSettingsForm['cmsProvider']
+                    )
+                  }
+                  disabled={!canEdit}
+                >
+                  <option value="generic">Generic REST</option>
+                </select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="cms-cache-ttl">Cache TTL (seconds)</Label>
+                <Input
+                  id="cms-cache-ttl"
+                  type="number"
+                  min={10}
+                  max={86400}
+                  value={form.cmsCacheTtlSeconds}
+                  onChange={(event) =>
+                    setField('cmsCacheTtlSeconds', Number(event.target.value) || 300)
+                  }
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="cms-base-url">CMS Base URL</Label>
+              <Input
+                id="cms-base-url"
+                value={form.cmsBaseUrl}
+                onChange={(event) => setField('cmsBaseUrl', event.target.value)}
+                disabled={!canEdit}
+                placeholder="https://cms.example.com"
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="cms-endpoint">CMS Content Endpoint</Label>
+              <Input
+                id="cms-endpoint"
+                value={form.cmsContentEndpoint}
+                onChange={(event) => setField('cmsContentEndpoint', event.target.value)}
+                disabled={!canEdit}
+                placeholder="/content"
+              />
+              <p className="text-xs text-muted-foreground">
+                Scope query parameter is appended automatically (`scope=home|login`).
+              </p>
+            </div>
+
+            <div className="rounded-md border p-3 space-y-3">
+              <p className="text-sm font-medium">CMS Secrets (Write-only)</p>
+              <p className="text-xs text-muted-foreground">
+                Stored encrypted. Leave blank to keep existing secrets.
+              </p>
+              <div className="grid md:grid-cols-2 gap-3">
+                <Input
+                  value={cmsApiTokenInput}
+                  onChange={(event) => setCmsApiTokenInput(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="CMS API token"
+                />
+                <Input
+                  value={cmsWebhookSecretInput}
+                  onChange={(event) => setCmsWebhookSecretInput(event.target.value)}
+                  disabled={!canEdit}
+                  placeholder="Webhook signing secret"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleSaveCmsCredentials}
+                disabled={!canEdit || savingCmsCredentials}
+              >
+                {savingCmsCredentials ? 'Saving...' : 'Save CMS Credentials'}
+              </Button>
+            </div>
+
+            <div className="rounded-md border p-3 space-y-2 text-sm">
+              <p className="font-medium">CMS Sync Health</p>
+              <p className="text-muted-foreground">
+                Status: <span className="font-medium">{settings.cmsSyncStatus || 'idle'}</span>
+              </p>
+              <p className="text-muted-foreground">
+                Last synced:{' '}
+                <span className="font-medium">
+                  {settings.cmsLastSyncedAt
+                    ? new Date(settings.cmsLastSyncedAt).toLocaleString()
+                    : 'N/A'}
+                </span>
+              </p>
+              {settings.cmsSyncError ? (
+                <p className="text-red-600 dark:text-red-400">Last error: {settings.cmsSyncError}</p>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleCmsSync}
+                disabled={!canEdit || runningCmsSync}
+              >
+                {runningCmsSync ? (
+                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                )}
+                {runningCmsSync ? 'Syncing...' : 'Run CMS Sync'}
+              </Button>
             </div>
           </CardContent>
         </Card>

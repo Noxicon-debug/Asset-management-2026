@@ -173,7 +173,30 @@ const statements = [
     "activity_retention_days" integer NOT NULL DEFAULT 180,
     "conflict_retention_days" integer NOT NULL DEFAULT 180,
     "tombstone_retention_days" integer NOT NULL DEFAULT 90,
+    "cms_enabled" boolean NOT NULL DEFAULT false,
+    "cms_provider" text NOT NULL DEFAULT 'generic',
+    "cms_base_url" text,
+    "cms_content_endpoint" text,
+    "cms_cache_ttl_seconds" integer NOT NULL DEFAULT 300,
+    "cms_webhook_enabled" boolean NOT NULL DEFAULT true,
+    "cms_last_synced_at" timestamp,
+    "cms_sync_status" text NOT NULL DEFAULT 'idle',
+    "cms_sync_error" text,
+    "cms_api_token_encrypted" text,
+    "cms_webhook_secret_encrypted" text,
     "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "cms_content_cache" (
+    "id" serial PRIMARY KEY,
+    "scope" text NOT NULL UNIQUE,
+    "payload" text NOT NULL,
+    "etag" text,
+    "last_modified" text,
+    "fetched_at" timestamp NOT NULL DEFAULT now(),
+    "expires_at" timestamp NOT NULL,
     "updated_at" timestamp NOT NULL DEFAULT now()
   );
   `,
@@ -208,6 +231,44 @@ const statements = [
     "image_url" text,
     "created_at" timestamp NOT NULL DEFAULT now(),
     "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "inventory_activity" (
+    "id" serial PRIMARY KEY,
+    "inventory_item_id" integer NOT NULL REFERENCES "inventory_items"("id") ON DELETE CASCADE,
+    "actor_user_id" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "action" text NOT NULL,
+    "quantity" integer NOT NULL DEFAULT 1,
+    "source" text NOT NULL DEFAULT 'manual',
+    "message" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "inventory_import_runs" (
+    "id" serial PRIMARY KEY,
+    "file_name" text NOT NULL,
+    "file_format" text NOT NULL,
+    "item_type" text NOT NULL,
+    "total_rows" integer NOT NULL DEFAULT 0,
+    "created_count" integer NOT NULL DEFAULT 0,
+    "updated_count" integer NOT NULL DEFAULT 0,
+    "failed_count" integer NOT NULL DEFAULT 0,
+    "status" text NOT NULL DEFAULT 'completed',
+    "uploaded_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "created_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS "inventory_import_errors" (
+    "id" serial PRIMARY KEY,
+    "run_id" integer NOT NULL REFERENCES "inventory_import_runs"("id") ON DELETE CASCADE,
+    "row_number" integer NOT NULL,
+    "barcode" text,
+    "message" text NOT NULL,
+    "raw_row" text,
+    "created_at" timestamp NOT NULL DEFAULT now()
   );
   `,
   `
@@ -700,6 +761,50 @@ const statements = [
   `
   ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "tombstone_retention_days" integer NOT NULL DEFAULT 90;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_enabled" boolean NOT NULL DEFAULT false;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_provider" text NOT NULL DEFAULT 'generic';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_base_url" text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_content_endpoint" text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_cache_ttl_seconds" integer NOT NULL DEFAULT 300;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_webhook_enabled" boolean NOT NULL DEFAULT true;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_last_synced_at" timestamp;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_sync_status" text NOT NULL DEFAULT 'idle';
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_sync_error" text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_api_token_encrypted" text;
+  `,
+  `
+  ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "cms_webhook_secret_encrypted" text;
   `,
   `
   ALTER TABLE "customers"

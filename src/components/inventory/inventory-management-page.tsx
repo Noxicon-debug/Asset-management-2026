@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,18 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Plus, Edit, Trash2, Camera, Package, Search, ArrowLeft } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  Download,
+  Edit,
+  FileSpreadsheet,
+  FileUp,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import Link from 'next/link';
@@ -51,6 +62,31 @@ type InventoryManagementPageProps = {
   pageDescription: string;
 };
 
+type ScannerMode = 'lookup' | 'form_barcode' | 'scan_checkin' | 'scan_checkout' | null;
+
+type ImportSummary = {
+  runId: number;
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  failedCount: number;
+  errorReportUrl: string | null;
+} | null;
+
+const parseFilenameFromDisposition = (value: string | null) => {
+  if (!value) return null;
+  const utfMatch = value.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utfMatch?.[1]) return decodeURIComponent(utfMatch[1]);
+  const plainMatch = value.match(/filename="?([^"]+)"?/i);
+  return plainMatch?.[1] || null;
+};
+
+const getAuthHeader = () => {
+  if (typeof window === 'undefined') return {};
+  const token = window.localStorage.getItem('bearer_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 export function InventoryManagementPage({
   itemType,
   pageTitle,
@@ -58,12 +94,21 @@ export function InventoryManagementPage({
 }: InventoryManagementPageProps) {
   const { data: session, isPending } = useSession();
   const router = useRouter();
+
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showScanner, setShowScanner] = useState(false);
+  const [scannerMode, setScannerMode] = useState<ScannerMode>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'maintenance' | 'retired'>(
+    'all'
+  );
+  const [role, setRole] = useState<'admin' | 'user' | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importSummary, setImportSummary] = useState<ImportSummary>(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -75,6 +120,8 @@ export function InventoryManagementPage({
     imageUrl: '',
   });
 
+  const canImport = role === 'admin';
+
   useEffect(() => {
     if (!isPending && !session?.user) {
       router.push('/login');
@@ -82,16 +129,36 @@ export function InventoryManagementPage({
   }, [session, isPending, router]);
 
   useEffect(() => {
+    const loadRole = async () => {
+      if (!session?.user) return;
+      try {
+        const response = await fetch('/api/auth/me', {
+          headers: getAuthHeader(),
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        setRole(payload?.role === 'admin' ? 'admin' : 'user');
+      } catch (error) {
+        console.error(error);
+        setRole('user');
+      }
+    };
+    void loadRole();
+  }, [session]);
+
+  useEffect(() => {
     if (session?.user) {
-      fetchItems();
+      void fetchItems();
     }
-  }, [session, itemType]);
+  }, [session, itemType, searchQuery, statusFilter]);
 
   const fetchItems = async () => {
     try {
       setLoading(true);
       const query = new URLSearchParams({ type: itemType });
       if (searchQuery.trim()) query.set('search', searchQuery.trim());
+      if (statusFilter !== 'all') query.set('status', statusFilter);
+
       const response = await fetch(`/api/inventory?${query.toString()}`);
       if (!response.ok) throw new Error('Failed to fetch inventory');
       const data = await response.json();
@@ -102,6 +169,19 @@ export function InventoryManagementPage({
     } finally {
       setLoading(false);
     }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      name: '',
+      description: '',
+      barcode: '',
+      category: '',
+      quantity: 0,
+      price: 0,
+      status: 'available',
+      imageUrl: '',
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -120,15 +200,18 @@ export function InventoryManagementPage({
         }),
       });
 
-      if (!response.ok) throw new Error('Failed to save item');
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Failed to save item');
+      }
 
       toast.success(editingItem ? 'Item updated successfully' : 'Item added successfully');
       setShowAddDialog(false);
       setEditingItem(null);
       resetForm();
-      fetchItems();
+      await fetchItems();
     } catch (error) {
-      toast.error('Failed to save item');
+      toast.error((error as Error).message || 'Failed to save item');
       console.error(error);
     }
   };
@@ -141,7 +224,7 @@ export function InventoryManagementPage({
       if (!response.ok) throw new Error('Failed to delete item');
 
       toast.success('Item deleted successfully');
-      fetchItems();
+      await fetchItems();
     } catch (error) {
       toast.error('Failed to delete item');
       console.error(error);
@@ -163,50 +246,189 @@ export function InventoryManagementPage({
     setShowAddDialog(true);
   };
 
-  const handleBarcodeScanned = async (barcode: string) => {
-    setShowScanner(false);
+  const handleBarcodeLookup = async (rawBarcode: string, source: 'lookup' | 'form') => {
+    const barcode = rawBarcode.trim();
+    if (!barcode) {
+      toast.error('Barcode is required');
+      return;
+    }
 
     try {
-      const response = await fetch(`/api/inventory/barcode/${barcode}`);
+      const response = await fetch(`/api/inventory/barcode/${encodeURIComponent(barcode)}`);
       if (response.ok) {
         const item = await response.json();
         if (item.itemType !== itemType) {
-          toast.info('Barcode found in another inventory section');
+          toast.info('Barcode exists in another inventory section');
           return;
         }
         handleEdit(item);
         toast.success('Item found by barcode');
-      } else {
-        setFormData({ ...formData, barcode });
-        setShowAddDialog(true);
-        toast.info('New item - barcode added to form');
+        return;
       }
+
+      if (response.status === 404) {
+        if (source === 'lookup') {
+          setFormData((previous) => ({ ...previous, barcode }));
+          setShowAddDialog(true);
+          toast.info('No item found. Opening add form with scanned barcode.');
+        } else {
+          toast.info('No existing item found for this barcode.');
+        }
+        return;
+      }
+
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.error || 'Failed to look up barcode');
     } catch (error) {
-      toast.error('Error looking up barcode');
+      toast.error((error as Error).message || 'Error looking up barcode');
     }
   };
 
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      description: '',
-      barcode: '',
-      category: '',
-      quantity: 0,
-      price: 0,
-      status: 'available',
-      imageUrl: '',
-    });
+  const handleInventoryScanAction = async (
+    action: 'scan_checkin' | 'scan_checkout',
+    barcode: string
+  ) => {
+    const endpoint =
+      action === 'scan_checkin' ? '/api/inventory/scan/checkin' : '/api/inventory/scan/checkout';
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ barcode, quantity: 1 }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || 'Scan operation failed');
+      toast.success(payload?.message || 'Inventory updated');
+      await fetchItems();
+    } catch (error) {
+      toast.error((error as Error).message || 'Inventory scan operation failed');
+    }
   };
 
-  const filteredItems = items.filter((item) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      item.name.toLowerCase().includes(q) ||
-      item.category?.toLowerCase().includes(q) ||
-      item.barcode?.toLowerCase().includes(q)
-    );
-  });
+  const handleBarcodeScanned = async (barcode: string) => {
+    const mode = scannerMode;
+    setScannerMode(null);
+
+    if (!mode) return;
+
+    if (mode === 'form_barcode') {
+      setFormData((previous) => ({ ...previous, barcode }));
+      setShowAddDialog(true);
+      toast.success('Barcode captured in form');
+      return;
+    }
+
+    if (mode === 'lookup') {
+      await handleBarcodeLookup(barcode, 'lookup');
+      return;
+    }
+
+    await handleInventoryScanAction(mode, barcode);
+  };
+
+  const handleExport = async (format: 'csv' | 'xlsx') => {
+    try {
+      const query = new URLSearchParams({
+        type: itemType,
+        format,
+      });
+      if (searchQuery.trim()) query.set('search', searchQuery.trim());
+      if (statusFilter !== 'all') query.set('status', statusFilter);
+
+      const response = await fetch(`/api/inventory/export?${query.toString()}`);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload?.error || 'Failed to export inventory');
+      }
+
+      const blob = await response.blob();
+      const filename =
+        parseFilenameFromDisposition(response.headers.get('content-disposition')) ||
+        `${itemType}-inventory.${format}`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${format.toUpperCase()} report`);
+    } catch (error) {
+      toast.error((error as Error).message || 'Export failed');
+    }
+  };
+
+  const handleDownloadTemplate = async (format: 'csv' | 'xlsx') => {
+    try {
+      const query = new URLSearchParams({
+        type: itemType,
+        format,
+      });
+      const response = await fetch(`/api/inventory/import-template?${query.toString()}`);
+      if (!response.ok) throw new Error('Failed to download import template');
+
+      const blob = await response.blob();
+      const filename =
+        parseFilenameFromDisposition(response.headers.get('content-disposition')) ||
+        `inventory-import-template-${itemType}.${format}`;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Template downloaded');
+    } catch (error) {
+      toast.error((error as Error).message || 'Template download failed');
+    }
+  };
+
+  const handleImport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canImport) return;
+    if (!importFile) {
+      toast.error('Select a CSV or XLSX file to import');
+      return;
+    }
+
+    try {
+      setImporting(true);
+      setImportSummary(null);
+      const body = new FormData();
+      body.append('file', importFile);
+
+      const response = await fetch(`/api/inventory/import?type=${itemType}`, {
+        method: 'POST',
+        body,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Import failed');
+      }
+
+      setImportSummary({
+        runId: Number(payload.runId),
+        totalRows: Number(payload.totalRows || 0),
+        createdCount: Number(payload.createdCount || 0),
+        updatedCount: Number(payload.updatedCount || 0),
+        failedCount: Number(payload.failedCount || 0),
+        errorReportUrl:
+          typeof payload.errorReportUrl === 'string' ? payload.errorReportUrl : null,
+      });
+      toast.success('Import completed');
+      await fetchItems();
+    } catch (error) {
+      toast.error((error as Error).message || 'Import failed');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const headingTitle = useMemo(() => `${pageTitle} (${items.length})`, [items.length, pageTitle]);
 
   if (isPending) {
     return (
@@ -250,7 +472,11 @@ export function InventoryManagementPage({
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center gap-4 mb-6">
             <Link href="/dashboard">
-              <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="border-white/20 text-white hover:bg-white/10"
+              >
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
@@ -264,173 +490,374 @@ export function InventoryManagementPage({
           </div>
 
           <Card className="mb-6 bg-black/40 backdrop-blur-md border-white/10">
-            <CardContent className="pt-6">
+            <CardContent className="pt-6 space-y-4">
               <div className="flex flex-col md:flex-row gap-4">
                 <div className="flex-1 relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50" />
                   <Input
                     placeholder="Search by name, category, or barcode..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(event) => setSearchQuery(event.target.value)}
                     className="pl-10 bg-white/10 border-white/20 text-white placeholder:text-white/50"
                   />
                 </div>
-                <div className="flex gap-2">
-                  <Button onClick={() => setShowScanner(true)} variant="outline" className="border-white/20 text-white hover:bg-white/10">
-                    <Camera className="h-4 w-4 mr-2" />
-                    Scan Barcode
-                  </Button>
-                  <Dialog
-                    open={showAddDialog}
-                    onOpenChange={(open) => {
-                      setShowAddDialog(open);
-                      if (!open) {
-                        setEditingItem(null);
-                        resetForm();
-                      }
-                    }}
+                <div className="md:w-48">
+                  <select
+                    value={statusFilter}
+                    onChange={(event) =>
+                      setStatusFilter(
+                        event.target.value as 'all' | 'available' | 'maintenance' | 'retired'
+                      )
+                    }
+                    className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
                   >
+                    <option value="all">All Statuses</option>
+                    <option value="available">Available</option>
+                    <option value="maintenance">Maintenance</option>
+                    <option value="retired">Retired</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => setScannerMode('lookup')}
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Scan Lookup
+                </Button>
+                <Button
+                  onClick={() => setScannerMode('scan_checkin')}
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Scan Check-In
+                </Button>
+                <Button
+                  onClick={() => setScannerMode('scan_checkout')}
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <Camera className="h-4 w-4 mr-2" />
+                  Scan Check-Out
+                </Button>
+                <Button
+                  onClick={() => void handleExport('csv')}
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Export CSV
+                </Button>
+                <Button
+                  onClick={() => void handleExport('xlsx')}
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                >
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export XLSX
+                </Button>
+
+                {canImport && (
+                  <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
                     <DialogTrigger asChild>
-                      <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add Item
+                      <Button variant="outline" className="border-white/20 text-white hover:bg-white/10">
+                        <FileUp className="h-4 w-4 mr-2" />
+                        Batch Import
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-black/95 border-white/20 text-white">
+                    <DialogContent className="max-w-xl bg-black/95 border-white/20 text-white">
                       <DialogHeader>
-                        <DialogTitle className="text-white">{editingItem ? 'Edit Item' : 'Add New Item'}</DialogTitle>
+                        <DialogTitle className="text-white">Inventory Batch Upload</DialogTitle>
                       </DialogHeader>
-                      <form onSubmit={handleSubmit} className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="col-span-2">
-                            <Label htmlFor="name" className="text-white">Item Name *</Label>
-                            <Input
-                              id="name"
-                              value={formData.name}
-                              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                              required
-                              className="bg-white/10 border-white/20 text-white"
-                            />
-                          </div>
-                          <div className="col-span-2">
-                            <Label htmlFor="description" className="text-white">Description</Label>
-                            <Input
-                              id="description"
-                              value={formData.description}
-                              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                              className="bg-white/10 border-white/20 text-white"
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="barcode" className="text-white">Barcode</Label>
-                            <Input
-                              id="barcode"
-                              value={formData.barcode}
-                              onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                              className="bg-white/10 border-white/20 text-white"
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="category" className="text-white">Category</Label>
-                            <Input
-                              id="category"
-                              value={formData.category}
-                              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                              placeholder="e.g., Electronics, Tools"
-                              className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="quantity" className="text-white">Quantity *</Label>
-                            <Input
-                              id="quantity"
-                              type="number"
-                              min="0"
-                              value={formData.quantity}
-                              onChange={(e) => setFormData({ ...formData, quantity: parseInt(e.target.value, 10) || 0 })}
-                              required
-                              className="bg-white/10 border-white/20 text-white"
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="price" className="text-white">Price ($) *</Label>
-                            <Input
-                              id="price"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={formData.price}
-                              onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) || 0 })}
-                              required
-                              className="bg-white/10 border-white/20 text-white"
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="status" className="text-white">Status</Label>
-                            <select
-                              id="status"
-                              value={formData.status}
-                              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                              className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
-                            >
-                              <option value="available">Available</option>
-                              <option value="maintenance">Maintenance</option>
-                              <option value="retired">Retired</option>
-                            </select>
-                          </div>
-                          <div>
-                            <Label htmlFor="imageUrl" className="text-white">Image URL</Label>
-                            <Input
-                              id="imageUrl"
-                              value={formData.imageUrl}
-                              onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                              placeholder="https://..."
-                              className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
-                            />
-                          </div>
+                      <form onSubmit={handleImport} className="space-y-4">
+                        <div className="space-y-2">
+                          <Label className="text-white">Import File (CSV or XLSX)</Label>
+                          <Input
+                            type="file"
+                            accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                            onChange={(event) => setImportFile(event.target.files?.[0] || null)}
+                            className="bg-white/10 border-white/20 text-white"
+                          />
+                          <p className="text-xs text-white/60">
+                            Upsert key: <span className="font-mono">barcode</span> (required)
+                          </p>
                         </div>
-                        <div className="flex justify-end gap-2 pt-4">
+                        <div className="flex flex-wrap gap-2">
                           <Button
                             type="button"
                             variant="outline"
-                            onClick={() => {
-                              setShowAddDialog(false);
-                              setEditingItem(null);
-                              resetForm();
-                            }}
                             className="border-white/20 text-white hover:bg-white/10"
+                            onClick={() => void handleDownloadTemplate('csv')}
                           >
-                            Cancel
+                            Download CSV Template
                           </Button>
-                          <Button type="submit" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
-                            {editingItem ? 'Update' : 'Add'} Item
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="border-white/20 text-white hover:bg-white/10"
+                            onClick={() => void handleDownloadTemplate('xlsx')}
+                          >
+                            Download XLSX Template
+                          </Button>
+                        </div>
+                        {importSummary && (
+                          <div className="rounded border border-white/20 p-3 text-sm space-y-1">
+                            <p>Total rows: {importSummary.totalRows}</p>
+                            <p>Created: {importSummary.createdCount}</p>
+                            <p>Updated: {importSummary.updatedCount}</p>
+                            <p>Failed: {importSummary.failedCount}</p>
+                            {importSummary.errorReportUrl ? (
+                              <a
+                                className="underline text-[var(--ms5-green)]"
+                                href={importSummary.errorReportUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Download error report CSV
+                              </a>
+                            ) : null}
+                          </div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="border-white/20 text-white hover:bg-white/10"
+                            onClick={() => {
+                              setImportDialogOpen(false);
+                              setImportSummary(null);
+                              setImportFile(null);
+                            }}
+                          >
+                            Close
+                          </Button>
+                          <Button
+                            type="submit"
+                            disabled={importing}
+                            className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                          >
+                            {importing ? 'Importing...' : 'Run Import'}
                           </Button>
                         </div>
                       </form>
                     </DialogContent>
                   </Dialog>
-                </div>
+                )}
+
+                <Dialog
+                  open={showAddDialog}
+                  onOpenChange={(open) => {
+                    setShowAddDialog(open);
+                    if (!open) {
+                      setEditingItem(null);
+                      resetForm();
+                    }
+                  }}
+                >
+                  <DialogTrigger asChild>
+                    <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add Item
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-black/95 border-white/20 text-white">
+                    <DialogHeader>
+                      <DialogTitle className="text-white">
+                        {editingItem ? 'Edit Item' : 'Add New Item'}
+                      </DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2">
+                          <Label htmlFor="name" className="text-white">
+                            Item Name *
+                          </Label>
+                          <Input
+                            id="name"
+                            value={formData.name}
+                            onChange={(event) =>
+                              setFormData({ ...formData, name: event.target.value })
+                            }
+                            required
+                            className="bg-white/10 border-white/20 text-white"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <Label htmlFor="description" className="text-white">
+                            Description
+                          </Label>
+                          <Input
+                            id="description"
+                            value={formData.description}
+                            onChange={(event) =>
+                              setFormData({ ...formData, description: event.target.value })
+                            }
+                            className="bg-white/10 border-white/20 text-white"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="barcode" className="text-white">
+                            Barcode
+                          </Label>
+                          <div className="flex gap-2">
+                            <Input
+                              id="barcode"
+                              value={formData.barcode}
+                              onChange={(event) =>
+                                setFormData({ ...formData, barcode: event.target.value })
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key !== 'Enter') return;
+                                event.preventDefault();
+                                void handleBarcodeLookup(formData.barcode, 'form');
+                              }}
+                              className="bg-white/10 border-white/20 text-white"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="border-white/20 text-white hover:bg-white/10"
+                              onClick={() => setScannerMode('form_barcode')}
+                            >
+                              <Camera className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div>
+                          <Label htmlFor="category" className="text-white">
+                            Category
+                          </Label>
+                          <Input
+                            id="category"
+                            value={formData.category}
+                            onChange={(event) =>
+                              setFormData({ ...formData, category: event.target.value })
+                            }
+                            placeholder="e.g., Electronics, Tools"
+                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="quantity" className="text-white">
+                            Quantity *
+                          </Label>
+                          <Input
+                            id="quantity"
+                            type="number"
+                            min="0"
+                            value={formData.quantity}
+                            onChange={(event) =>
+                              setFormData({
+                                ...formData,
+                                quantity: parseInt(event.target.value, 10) || 0,
+                              })
+                            }
+                            required
+                            className="bg-white/10 border-white/20 text-white"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="price" className="text-white">
+                            Price ($) *
+                          </Label>
+                          <Input
+                            id="price"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formData.price}
+                            onChange={(event) =>
+                              setFormData({
+                                ...formData,
+                                price: parseFloat(event.target.value) || 0,
+                              })
+                            }
+                            required
+                            className="bg-white/10 border-white/20 text-white"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="status" className="text-white">
+                            Status
+                          </Label>
+                          <select
+                            id="status"
+                            value={formData.status}
+                            onChange={(event) =>
+                              setFormData({ ...formData, status: event.target.value })
+                            }
+                            className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                          >
+                            <option value="available">Available</option>
+                            <option value="maintenance">Maintenance</option>
+                            <option value="retired">Retired</option>
+                          </select>
+                        </div>
+                        <div>
+                          <Label htmlFor="imageUrl" className="text-white">
+                            Image URL
+                          </Label>
+                          <Input
+                            id="imageUrl"
+                            value={formData.imageUrl}
+                            onChange={(event) =>
+                              setFormData({ ...formData, imageUrl: event.target.value })
+                            }
+                            placeholder="https://..."
+                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-4">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setShowAddDialog(false);
+                            setEditingItem(null);
+                            resetForm();
+                          }}
+                          className="border-white/20 text-white hover:bg-white/10"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                        >
+                          {editingItem ? 'Update' : 'Add'} Item
+                        </Button>
+                      </div>
+                    </form>
+                  </DialogContent>
+                </Dialog>
               </div>
             </CardContent>
           </Card>
 
           <Card className="bg-black/40 backdrop-blur-md border-white/10">
             <CardHeader>
-              <CardTitle className="text-white">{pageTitle} ({filteredItems.length})</CardTitle>
+              <CardTitle className="text-white">{headingTitle}</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
                 <div className="space-y-4">
-                  {[...Array(5)].map((_, i) => (
-                    <Skeleton key={i} className="h-16 w-full bg-white/10" />
+                  {[...Array(5)].map((_, index) => (
+                    <Skeleton key={index} className="h-16 w-full bg-white/10" />
                   ))}
                 </div>
-              ) : filteredItems.length === 0 ? (
+              ) : items.length === 0 ? (
                 <div className="text-center py-12">
                   <Package className="h-12 w-12 text-[var(--ms5-green)] mx-auto mb-4" />
                   <h3 className="text-lg font-semibold mb-2 text-white">No items found</h3>
                   <p className="text-white/70">
-                    {searchQuery ? 'Try a different search term' : 'Add your first item to get started'}
+                    {searchQuery || statusFilter !== 'all'
+                      ? 'Try changing your filters'
+                      : 'Add your first item to get started'}
                   </p>
                 </div>
               ) : (
@@ -449,14 +876,18 @@ export function InventoryManagementPage({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredItems.map((item) => (
+                      {items.map((item) => (
                         <TableRow key={item.id} className="border-white/10">
                           <TableCell className="font-medium text-white">{item.name}</TableCell>
                           <TableCell className="text-white/80">{item.category || '-'}</TableCell>
-                          <TableCell className="font-mono text-sm text-white/80">{item.barcode || '-'}</TableCell>
+                          <TableCell className="font-mono text-sm text-white/80">
+                            {item.barcode || '-'}
+                          </TableCell>
                           <TableCell className="text-white/80">{item.quantity}</TableCell>
                           <TableCell className="text-white/80">{item.available}</TableCell>
-                          <TableCell className="text-white/80">${(item.price / 100).toFixed(2)}</TableCell>
+                          <TableCell className="text-white/80">
+                            ${(item.price / 100).toFixed(2)}
+                          </TableCell>
                           <TableCell>
                             <Badge
                               variant={
@@ -483,7 +914,7 @@ export function InventoryManagementPage({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => handleDelete(item.id)}
+                                onClick={() => void handleDelete(item.id)}
                                 className="text-white hover:bg-white/10"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -501,11 +932,8 @@ export function InventoryManagementPage({
         </div>
       </div>
 
-      {showScanner && (
-        <BarcodeScanner
-          onScan={handleBarcodeScanned}
-          onClose={() => setShowScanner(false)}
-        />
+      {scannerMode && (
+        <BarcodeScanner onScan={handleBarcodeScanned} onClose={() => setScannerMode(null)} />
       )}
     </div>
   );

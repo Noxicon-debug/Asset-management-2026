@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
@@ -9,16 +9,75 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Package, CalendarDays, DollarSign, Users, ArrowRight, CheckCircle, Shield, Cloud, FolderKanban } from 'lucide-react';
 import Link from 'next/link';
 
+type HomeCmsContent = {
+  heroTitle: string | null;
+  heroSubtitle: string | null;
+  primaryCtaLabel: string | null;
+  secondaryCtaLabel: string | null;
+  featuresTitle: string | null;
+  ctaTitle: string | null;
+  ctaSubtitle: string | null;
+  ctaButtonLabel: string | null;
+  footerText: string | null;
+};
+
 export default function Home() {
   const { data: session, isPending } = useSession();
   const { settings } = useAppSettings();
   const router = useRouter();
+  const [cmsContent, setCmsContent] = useState<HomeCmsContent | null>(null);
 
   useEffect(() => {
     if (!isPending && session?.user) {
       router.push('/dashboard');
     }
   }, [session, isPending, router]);
+
+  useEffect(() => {
+    let mounted = true;
+    const controller = new AbortController();
+
+    const loadCmsContent = async () => {
+      try {
+        const response = await fetch('/api/cms/public?scope=home', {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (!mounted) return;
+        setCmsContent(payload?.content || null);
+      } catch (error) {
+        if ((error as Error).name !== 'AbortError') {
+          console.error('Home CMS fetch error:', error);
+        }
+      }
+    };
+
+    void loadCmsContent();
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, []);
+
+  const copy = useMemo(
+    () => ({
+      heroTitle: cmsContent?.heroTitle || settings.appName,
+      heroSubtitle: cmsContent?.heroSubtitle || settings.appTagline,
+      primaryCtaLabel: cmsContent?.primaryCtaLabel || 'Get Started',
+      secondaryCtaLabel: cmsContent?.secondaryCtaLabel || 'Login to Dashboard',
+      featuresTitle: cmsContent?.featuresTitle || 'Key Features',
+      ctaTitle: cmsContent?.ctaTitle || 'Ready to Get Started?',
+      ctaSubtitle:
+        cmsContent?.ctaSubtitle ||
+        'Join today and streamline assets, packages, bookings, and payments in one place',
+      ctaButtonLabel: cmsContent?.ctaButtonLabel || 'Start Using the System',
+      footerText:
+        cmsContent?.footerText ||
+        `© ${new Date().getFullYear()} ${settings.appName}. Built with Next.js and Better Auth.`,
+    }),
+    [cmsContent, settings.appName, settings.appTagline]
+  );
 
   if (isPending) {
     return (
@@ -58,21 +117,21 @@ export default function Home() {
             <div className="text-center max-w-3xl mx-auto">
               <div className="flex items-center justify-center gap-2 mb-6">
                 <Package className="h-12 w-12 text-primary" />
-                <h1 className="text-4xl md:text-5xl font-bold">{settings.appName}</h1>
+                <h1 className="text-4xl md:text-5xl font-bold">{copy.heroTitle}</h1>
               </div>
               <p className="text-xl text-muted-foreground mb-8">
-                {settings.appTagline}
+                {copy.heroSubtitle}
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link href="/login">
                   <Button size="lg" className="w-full sm:w-auto">
-                    Get Started
+                    {copy.primaryCtaLabel}
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                 </Link>
                 <Link href="/login">
                   <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                    Login to Dashboard
+                    {copy.secondaryCtaLabel}
                   </Button>
                 </Link>
               </div>
@@ -82,7 +141,7 @@ export default function Home() {
 
         {/* Features Section */}
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-16">
-          <h2 className="text-3xl font-bold text-center mb-12">Key Features</h2>
+          <h2 className="text-3xl font-bold text-center mb-12">{copy.featuresTitle}</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className="border-2 hover:shadow-lg transition-shadow">
               <CardContent className="pt-6">
@@ -243,13 +302,13 @@ export default function Home() {
 
         {/* CTA Section */}
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 text-center">
-          <h2 className="text-3xl font-bold mb-4">Ready to Get Started?</h2>
+          <h2 className="text-3xl font-bold mb-4">{copy.ctaTitle}</h2>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Join today and streamline assets, packages, bookings, and payments in one place
+            {copy.ctaSubtitle}
           </p>
           <Link href="/login">
             <Button size="lg">
-              Start Using the System
+              {copy.ctaButtonLabel}
               <ArrowRight className="ml-2 h-5 w-5" />
             </Button>
           </Link>
@@ -258,7 +317,7 @@ export default function Home() {
         {/* Footer */}
         <div className="border-t py-8">
           <div className="max-w-7xl mx-auto px-4 md:px-8 text-center text-sm text-muted-foreground">
-            <p>© 2026 {settings.appName}. Built with Next.js and Better Auth.</p>
+            <p>{copy.footerText}</p>
           </div>
         </div>
       </div>

@@ -1,0 +1,263 @@
+import * as XLSX from 'xlsx';
+import {
+  INVENTORY_ITEM_TYPES,
+  type InventoryItemType,
+} from '@/lib/booking-types';
+
+export const INVENTORY_FILE_MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8MB
+export const INVENTORY_IMPORT_MAX_ROWS = 2000;
+
+export const INVENTORY_FILE_COLUMNS = [
+  'barcode',
+  'name',
+  'description',
+  'category',
+  'itemType',
+  'quantity',
+  'available',
+  'price',
+  'status',
+  'imageUrl',
+] as const;
+
+export type InventoryExportFormat = 'csv' | 'xlsx';
+
+export type InventoryRoundTripRow = {
+  barcode: string;
+  name: string;
+  description: string;
+  category: string;
+  itemType: InventoryItemType;
+  quantity: number;
+  available: number;
+  price: number;
+  status: string;
+  imageUrl: string;
+};
+
+export type ParsedInventoryUpload = {
+  format: InventoryExportFormat;
+  rows: Array<Record<string, unknown>>;
+};
+
+const KNOWN_ITEM_TYPES = new Set<string>(INVENTORY_ITEM_TYPES);
+
+const toTrimmedText = (value: unknown) => {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+};
+
+const parseInteger = (value: unknown) => {
+  const normalized = toTrimmedText(value);
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.round(parsed);
+};
+
+const parseNumber = (value: unknown) => {
+  const normalized = toTrimmedText(value);
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed;
+};
+
+const normalizeHeaderKey = (header: string) =>
+  header
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+const valueFrom = (row: Record<string, unknown>, ...keys: string[]) => {
+  const keySet = new Set(keys.map(normalizeHeaderKey));
+  for (const [rawKey, value] of Object.entries(row)) {
+    if (keySet.has(normalizeHeaderKey(rawKey))) {
+      return value;
+    }
+  }
+  return undefined;
+};
+
+export const parseInventoryExportFormat = (
+  raw: string | null | undefined
+): InventoryExportFormat => {
+  if (!raw) return 'csv';
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'xlsx' ? 'xlsx' : 'csv';
+};
+
+export const fileExtensionForFormat = (format: InventoryExportFormat) =>
+  format === 'xlsx' ? 'xlsx' : 'csv';
+
+export const contentTypeForFormat = (format: InventoryExportFormat) =>
+  format === 'xlsx'
+    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    : 'text/csv; charset=utf-8';
+
+export const readInventoryUpload = async (
+  fileName: string,
+  fileBuffer: Buffer
+): Promise<ParsedInventoryUpload> => {
+  const lowerName = fileName.toLowerCase();
+  const format: InventoryExportFormat = lowerName.endsWith('.xlsx') ? 'xlsx' : 'csv';
+
+  const workbook = XLSX.read(fileBuffer, {
+    type: 'buffer',
+    raw: false,
+    dense: true,
+  });
+  const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName) {
+    return { format, rows: [] };
+  }
+  const firstSheet = workbook.Sheets[firstSheetName];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, {
+    defval: '',
+    raw: false,
+  });
+  return { format, rows };
+};
+
+export const rowsToWorkbookBuffer = (
+  rows: InventoryRoundTripRow[],
+  format: InventoryExportFormat,
+  sheetName = 'Inventory'
+) => {
+  const worksheet = XLSX.utils.json_to_sheet(rows, {
+    header: [...INVENTORY_FILE_COLUMNS],
+  });
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  return XLSX.write(workbook, {
+    type: 'buffer',
+    bookType: format === 'xlsx' ? 'xlsx' : 'csv',
+  }) as Buffer;
+};
+
+export const buildInventoryTemplateRows = (
+  itemType: InventoryItemType
+): InventoryRoundTripRow[] => [
+  {
+    barcode: itemType === 'fixed_asset' ? 'FA-0001' : 'CON-0001',
+    name:
+      itemType === 'fixed_asset'
+        ? 'Camera Body'
+        : 'Gaffer Tape Roll',
+    description:
+      itemType === 'fixed_asset'
+        ? 'Primary camera asset'
+        : 'Single-use consumable',
+    category: itemType === 'fixed_asset' ? 'Production' : 'Supplies',
+    itemType,
+    quantity: itemType === 'fixed_asset' ? 4 : 120,
+    available: itemType === 'fixed_asset' ? 4 : 120,
+    price: itemType === 'fixed_asset' ? 1850 : 7.5,
+    status: 'available',
+    imageUrl: '',
+  },
+];
+
+export type NormalizedInventoryImportRow = {
+  barcode: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  itemType: InventoryItemType;
+  quantity: number;
+  available: number;
+  priceCents: number;
+  status: string;
+  imageUrl: string | null;
+};
+
+export const normalizeInventoryImportRow = (
+  row: Record<string, unknown>,
+  fallbackItemType: InventoryItemType
+):
+  | { ok: true; value: NormalizedInventoryImportRow }
+  | { ok: false; message: string } => {
+  const barcode = toTrimmedText(valueFrom(row, 'barcode', 'bar_code'));
+  const name = toTrimmedText(valueFrom(row, 'name', 'item_name'));
+  const price = parseNumber(valueFrom(row, 'price', 'price_usd'));
+  const quantity = parseInteger(valueFrom(row, 'quantity', 'qty', 'stockonhand'));
+  const availableRaw = parseInteger(
+    valueFrom(row, 'available', 'availableqty', 'available_quantity')
+  );
+  const status = toTrimmedText(valueFrom(row, 'status')) || 'available';
+  const description = toTrimmedText(valueFrom(row, 'description')) || null;
+  const category = toTrimmedText(valueFrom(row, 'category')) || null;
+  const imageUrl = toTrimmedText(valueFrom(row, 'imageurl', 'image_url')) || null;
+
+  const rowItemTypeText = toTrimmedText(valueFrom(row, 'itemtype', 'item_type'));
+  const itemType = KNOWN_ITEM_TYPES.has(rowItemTypeText)
+    ? (rowItemTypeText as InventoryItemType)
+    : fallbackItemType;
+
+  if (!barcode) {
+    return { ok: false, message: 'barcode is required' };
+  }
+  if (!name) {
+    return { ok: false, message: 'name is required' };
+  }
+  if (price === null || price < 0) {
+    return { ok: false, message: 'price must be a non-negative number' };
+  }
+  if (quantity === null || quantity < 0) {
+    return { ok: false, message: 'quantity must be a non-negative integer' };
+  }
+
+  const available = availableRaw === null ? quantity : availableRaw;
+  if (available < 0) {
+    return { ok: false, message: 'available must be a non-negative integer' };
+  }
+  if (available > quantity) {
+    return { ok: false, message: 'available cannot exceed quantity' };
+  }
+
+  return {
+    ok: true,
+    value: {
+      barcode,
+      name,
+      description,
+      category,
+      itemType,
+      quantity,
+      available,
+      priceCents: Math.round(price * 100),
+      status,
+      imageUrl,
+    },
+  };
+};
+
+export const inventoryDbRowsToRoundTripRows = (
+  rows: Array<{
+    barcode: string | null;
+    name: string;
+    description: string | null;
+    category: string | null;
+    itemType: string;
+    quantity: number;
+    available: number;
+    price: number;
+    status: string;
+    imageUrl: string | null;
+  }>
+): InventoryRoundTripRow[] =>
+  rows.map((row) => ({
+    barcode: row.barcode || '',
+    name: row.name,
+    description: row.description || '',
+    category: row.category || '',
+    itemType: KNOWN_ITEM_TYPES.has(row.itemType)
+      ? (row.itemType as InventoryItemType)
+      : 'fixed_asset',
+    quantity: row.quantity,
+    available: row.available,
+    price: row.price / 100,
+    status: row.status,
+    imageUrl: row.imageUrl || '',
+  }));
