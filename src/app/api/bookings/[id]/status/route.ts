@@ -139,7 +139,7 @@ export async function PUT(
   } catch (error) {
     console.error('PUT /api/bookings/:id/status error:', error);
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update booking status' },
+      { error: 'Failed to update booking status' },
       { status: 500 }
     );
   }

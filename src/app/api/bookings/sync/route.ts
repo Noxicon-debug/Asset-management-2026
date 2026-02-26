@@ -294,12 +294,13 @@ export async function POST(request: NextRequest) {
           });
           updatedBookings += 1;
         } catch (error) {
-          errors.push((error as Error).message);
+          console.error(`Booking sync delta apply failed for provider ${provider}:`, error);
+          errors.push('provider_sync_failed');
           await db
             .update(bookingExternalLinks)
             .set({
               syncStatus: 'error',
-              lastError: (error as Error).message,
+              lastError: 'provider_sync_failed',
               updatedAt: new Date(),
             })
             .where(eq(bookingExternalLinks.id, externalLink.id));
@@ -339,7 +340,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('POST /api/bookings/sync error:', error);
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to sync bookings' },
+      { error: 'Failed to sync bookings' },
       { status: 500 }
     );
   }

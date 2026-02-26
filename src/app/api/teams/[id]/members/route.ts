@@ -54,7 +54,7 @@ export async function GET(
   } catch (error) {
     console.error('GET team members error:', error);
     return NextResponse.json(
-      { error: 'Internal server error: ' + (error as Error).message },
+      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
       { status: 500 }
     );
   }
@@ -164,7 +164,7 @@ export async function POST(
   } catch (error) {
     console.error('POST team member error:', error);
     return NextResponse.json(
-      { error: 'Internal server error: ' + (error as Error).message },
+      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
       { status: 500 }
     );
   }
@@ -238,7 +238,7 @@ export async function DELETE(
   } catch (error) {
     console.error('DELETE team member error:', error);
     return NextResponse.json(
-      { error: 'Internal server error: ' + (error as Error).message },
+      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
       { status: 500 }
     );
   }

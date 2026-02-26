@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(status);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load Google integration status' },
+      { error: 'Failed to load Google integration status' },
       { status: 500 }
     );
   }

@@ -163,7 +163,7 @@ export async function POST(request: NextRequest) {
         rowErrors.push({
           rowNumber,
           barcode: normalized.value.barcode,
-          message: (error as Error).message || 'Failed to upsert row',
+          message: 'Failed to upsert row',
           rawRow: JSON.stringify(row).slice(0, 2000),
         });
       }

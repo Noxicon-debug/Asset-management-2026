@@ -13,6 +13,7 @@ export type AuthenticatedUser = {
 
 const SETTINGS_ID = 1;
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const BEARER_PREFIX = 'bearer ';
 
 const isWorkerBypass = (request: NextRequest) => {
   const workerKey = request.headers.get('x-sync-worker-key');
@@ -37,6 +38,40 @@ const loadOperationalFlags = async () => {
     readOnlyMode: !!settings?.readOnlyMode,
     maintenanceMode: !!settings?.maintenanceMode,
   };
+};
+
+const isBearerAuthRequest = (request: NextRequest) => {
+  const authorization = request.headers.get('authorization');
+  return !!authorization && authorization.toLowerCase().startsWith(BEARER_PREFIX);
+};
+
+const isSameOriginRequest = (request: NextRequest) => {
+  const expectedOrigin = new URL(request.url).origin;
+  const originHeader = request.headers.get('origin');
+  if (originHeader) {
+    try {
+      return new URL(originHeader).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  const refererHeader = request.headers.get('referer');
+  if (refererHeader) {
+    try {
+      return new URL(refererHeader).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const requiresCsrfCheck = (request: NextRequest) => {
+  if (!MUTATING_METHODS.has(request.method.toUpperCase())) return false;
+  if (isWorkerBypass(request) || isBearerAuthRequest(request)) return false;
+  return !!request.headers.get('cookie');
 };
 
 const writeBlockedResponse = (flags: { readOnlyMode: boolean; maintenanceMode: boolean }) =>
@@ -78,6 +113,16 @@ export const requireAuthUser = async (
   | { ok: true; currentUser: AuthenticatedUser }
   | { ok: false; response: NextResponse }
 > => {
+  if (requiresCsrfCheck(request) && !isSameOriginRequest(request)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Invalid request origin', code: 'CSRF_BLOCKED' },
+        { status: 403 }
+      ),
+    };
+  }
+
   const sessionUser = await getCurrentUser(request);
   if (!sessionUser) {
     return {

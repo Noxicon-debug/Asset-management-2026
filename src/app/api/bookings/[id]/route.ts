@@ -245,11 +245,12 @@ export async function PUT(
               .where(eq(bookingExternalLinks.id, link.id));
           }
         } catch (error) {
+          console.error(`Provider sync failed for booking ${bookingId} (${link.provider}):`, error);
           await db
             .update(bookingExternalLinks)
             .set({
               syncStatus: 'error',
-              lastError: (error as Error).message,
+              lastError: 'provider_sync_failed',
               updatedAt: new Date(),
             })
             .where(eq(bookingExternalLinks.id, link.id));
@@ -262,7 +263,7 @@ export async function PUT(
   } catch (error) {
     console.error('PUT /api/bookings/:id error:', error);
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update booking' },
+      { error: 'Failed to update booking' },
       { status: 500 }
     );
   }

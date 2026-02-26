@@ -277,11 +277,12 @@ export async function POST(request: NextRequest) {
               )
             );
         } catch (error) {
+          console.error(`Provider sync failed for booking ${txResult.createdId} (${provider}):`, error);
           await db
             .update(bookingExternalLinks)
             .set({
               syncStatus: 'error',
-              lastError: (error as Error).message,
+              lastError: 'provider_sync_failed',
               updatedAt: new Date(),
             })
             .where(
@@ -299,7 +300,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('POST /api/bookings error:', error);
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to create booking' },
+      { error: 'Failed to create booking' },
       { status: 500 }
     );
   }

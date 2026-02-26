@@ -58,7 +58,7 @@ export async function PUT(
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update delivery' },
+      { error: 'Failed to update delivery' },
       { status: 500 }
     );
   }

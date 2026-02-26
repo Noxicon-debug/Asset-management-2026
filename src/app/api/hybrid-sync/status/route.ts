@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getHybridStatus } from '@/lib/hybrid-sync';
-import { requireAuthUser } from '@/lib/route-auth';
+import { requireAdminUser } from '@/lib/route-auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAuthUser(request);
+    const authCheck = await requireAdminUser(request);
     if (!authCheck.ok) return authCheck.response;
 
     const status = await getHybridStatus();

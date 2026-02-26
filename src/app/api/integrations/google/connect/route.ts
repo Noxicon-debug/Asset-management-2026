@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to start Google OAuth flow' },
+      { error: 'Failed to start Google OAuth flow' },
       { status: 400 }
     );
   }

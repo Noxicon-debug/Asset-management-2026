@@ -1,44 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { user } from '@/db/schema';
-import { getCurrentUser } from '@/lib/auth';
 import { eq } from 'drizzle-orm';
+import { requireAdminUser } from '@/lib/route-auth';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Get authenticated user
-    const currentUser = await getCurrentUser(request);
-    if (!currentUser) {
-      return NextResponse.json(
-        { error: 'Authentication required', code: 'AUTH_REQUIRED' },
-        { status: 401 }
-      );
-    }
-
-    // Get current user's full details including role
-    const [currentUserData] = await db
-      .select()
-      .from(user)
-      .where(eq(user.id, currentUser.id))
-      .limit(1);
-
-    if (!currentUserData) {
-      return NextResponse.json(
-        { error: 'User session invalid', code: 'INVALID_SESSION' },
-        { status: 401 }
-      );
-    }
-
-    // Check if current user is admin
-    if (currentUserData.role !== 'admin') {
-      return NextResponse.json(
-        { error: 'Admin access required', code: 'FORBIDDEN' },
-        { status: 403 }
-      );
-    }
+    const adminCheck = await requireAdminUser(request);
+    if (!adminCheck.ok) return adminCheck.response;
 
     // Get target user ID from params
     const { id } = await params;
@@ -87,7 +59,8 @@ export async function PATCH(
     console.error('PATCH error:', error);
     return NextResponse.json(
       {
-        error: 'Internal server error: ' + (error as Error).message,
+        error: 'Internal server error',
+        code: 'INTERNAL_ERROR',
       },
       { status: 500 }
     );

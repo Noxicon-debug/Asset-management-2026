@@ -34,7 +34,7 @@ export async function GET(
     return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load project' },
+      { error: 'Failed to load project' },
       { status: 500 }
     );
   }
@@ -111,7 +111,7 @@ export async function PUT(
     return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update project' },
+      { error: 'Failed to update project' },
       { status: 500 }
     );
   }
@@ -144,7 +144,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to delete project' },
+      { error: 'Failed to delete project' },
       { status: 500 }
     );
   }

@@ -1,22 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
+const applySecurityHeaders = (response: NextResponse) => {
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    response.headers.set(key, value);
+  }
+};
+
+const withSecurityHeaders = (response: NextResponse) => {
+  applySecurityHeaders(response);
+  return response;
+};
+
 export async function middleware(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (session?.user) {
+      return withSecurityHeaders(NextResponse.next());
+    }
+  } catch (error) {
+    console.error("Middleware session check failed:", error);
+  }
+
+  const loginUrl = new URL("/login", request.url);
+  const nextTarget = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  loginUrl.searchParams.set("next", nextTarget);
+  return withSecurityHeaders(NextResponse.redirect(loginUrl));
 }
 
 export const config = {
   matcher: [
-    "/dashboard",
-    "/inventory",
-    "/fixed-assets",
-    "/consumables",
-    "/packages",
-    "/projects",
-    "/bookings",
-    "/payments",
-    "/customers",
-    "/settings",
+    "/dashboard/:path*",
+    "/inventory/:path*",
+    "/fixed-assets/:path*",
+    "/consumables/:path*",
+    "/packages/:path*",
+    "/projects/:path*",
+    "/bookings/:path*",
+    "/payments/:path*",
+    "/customers/:path*",
+    "/settings/:path*",
   ],
 };

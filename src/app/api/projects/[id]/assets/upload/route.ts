@@ -142,7 +142,7 @@ export async function POST(
     );
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to upload project asset' },
+      { error: 'Failed to upload project asset' },
       { status: 500 }
     );
   }

@@ -51,7 +51,7 @@ export async function GET(
     });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load workflow' },
+      { error: 'Failed to load workflow' },
       { status: 500 }
     );
   }

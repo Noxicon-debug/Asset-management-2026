@@ -40,7 +40,7 @@ export async function PUT(
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update stage' },
+      { error: 'Failed to update stage' },
       { status: 500 }
     );
   }

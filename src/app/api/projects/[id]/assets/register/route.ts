@@ -102,7 +102,7 @@ export async function POST(
     return NextResponse.json(asset, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to register NAS asset' },
+      { error: 'Failed to register NAS asset' },
       { status: 500 }
     );
   }

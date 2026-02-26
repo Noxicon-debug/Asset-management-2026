@@ -46,8 +46,9 @@ export async function GET(request: NextRequest) {
     response.cookies.set(stateCookieName, '', { maxAge: 0, path: '/' });
     return response;
   } catch (error) {
+    console.error('Microsoft OAuth callback failed:', error);
     const response = NextResponse.redirect(
-      settingsRedirect(request, 'failed', (error as Error).message.slice(0, 80))
+      settingsRedirect(request, 'failed', 'oauth_callback_failed')
     );
     response.cookies.set(stateCookieName, '', { maxAge: 0, path: '/' });
     return response;

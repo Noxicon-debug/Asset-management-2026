@@ -28,7 +28,7 @@ export async function GET(
     return NextResponse.json(deliveries);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load deliveries' },
+      { error: 'Failed to load deliveries' },
       { status: 500 }
     );
   }
@@ -114,7 +114,7 @@ export async function POST(
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to create delivery' },
+      { error: 'Failed to create delivery' },
       { status: 500 }
     );
   }

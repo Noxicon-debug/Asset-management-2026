@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to disconnect Google integration' },
+      { error: 'Failed to disconnect Google integration' },
       { status: 500 }
     );
   }

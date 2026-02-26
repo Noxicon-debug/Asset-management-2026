@@ -36,7 +36,7 @@ export async function GET(
     return NextResponse.json(assets);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load project assets' },
+      { error: 'Failed to load project assets' },
       { status: 500 }
     );
   }

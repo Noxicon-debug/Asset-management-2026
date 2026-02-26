@@ -75,7 +75,7 @@ export async function GET(
     });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to preview asset' },
+      { error: 'Failed to preview asset' },
       { status: 500 }
     );
   }

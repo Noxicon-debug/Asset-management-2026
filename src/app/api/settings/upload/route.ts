@@ -2,18 +2,16 @@ import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  detectImageMimeFromBuffer,
+  getImageExtension,
+  supportedImageMimes,
+} from '@/lib/image-upload';
 import { requireAdminUser } from '@/lib/route-auth';
 
 export const runtime = 'nodejs';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
-
-const MIME_TO_EXTENSION: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/svg+xml': 'svg',
-};
 
 const ALLOWED_TARGETS = new Set(['logo', 'background', 'favicon', 'generic']);
 
@@ -37,9 +35,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!(file.type in MIME_TO_EXTENSION)) {
+    if (file.size <= 0) {
+      return NextResponse.json({ error: 'Uploaded file is empty' }, { status: 400 });
+    }
+
+    if (!supportedImageMimes.includes(file.type as (typeof supportedImageMimes)[number])) {
       return NextResponse.json(
-        { error: 'Unsupported file type. Allowed: PNG, JPG, WEBP, SVG' },
+        { error: 'Unsupported file type. Allowed: PNG, JPG, WEBP, GIF' },
         { status: 400 }
       );
     }
@@ -51,13 +53,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const extension = MIME_TO_EXTENSION[file.type] || 'bin';
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const detectedMime = detectImageMimeFromBuffer(buffer);
+    if (!detectedMime) {
+      return NextResponse.json({ error: 'Invalid image file signature' }, { status: 400 });
+    }
+    if (file.type && file.type !== detectedMime) {
+      return NextResponse.json(
+        { error: 'File MIME type does not match image content' },
+        { status: 400 }
+      );
+    }
+
+    const extension = getImageExtension(detectedMime);
     const filename = `${target}-${Date.now()}-${randomUUID()}.${extension}`;
     const uploadsDirectory = path.join(process.cwd(), 'public', 'uploads');
     const outputPath = path.join(uploadsDirectory, filename);
 
     await mkdir(uploadsDirectory, { recursive: true });
-    await writeFile(outputPath, Buffer.from(await file.arrayBuffer()));
+    await writeFile(outputPath, buffer);
 
     return NextResponse.json(
       { url: `/uploads/${filename}` },

@@ -28,7 +28,7 @@ export async function GET(
     return NextResponse.json(tasks);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load tasks' },
+      { error: 'Failed to load tasks' },
       { status: 500 }
     );
   }
@@ -96,7 +96,7 @@ export async function POST(
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to create task' },
+      { error: 'Failed to create task' },
       { status: 500 }
     );
   }

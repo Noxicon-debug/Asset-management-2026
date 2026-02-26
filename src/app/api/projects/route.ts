@@ -137,7 +137,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to load projects' },
+      { error: 'Failed to load projects' },
       { status: 500 }
     );
   }
@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(payload, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to create project' },
+      { error: 'Failed to create project' },
       { status: 500 }
     );
   }

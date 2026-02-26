@@ -64,7 +64,7 @@ export async function PUT(
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update task' },
+      { error: 'Failed to update task' },
       { status: 500 }
     );
   }
@@ -111,7 +111,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to delete task' },
+      { error: 'Failed to delete task' },
       { status: 500 }
     );
   }

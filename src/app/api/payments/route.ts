@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import { db } from '@/db';
 import { payments, bookings, customers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
@@ -43,18 +44,50 @@ export async function POST(request: NextRequest) {
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();
-    const { bookingId, customerId, amount, method } = body;
+    const bookingId = Number(body?.bookingId);
+    const requestedCustomerId =
+      body?.customerId === undefined || body?.customerId === null
+        ? null
+        : Number(body.customerId);
+    const amount = Number(body?.amount);
+    const method = typeof body?.method === 'string' ? body.method.trim() : '';
 
-    if (!bookingId || !customerId || !amount) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return NextResponse.json({ error: 'A valid booking ID is required' }, { status: 400 });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return NextResponse.json({ error: 'A valid payment amount is required' }, { status: 400 });
+    }
+
+    const [booking] = await db
+      .select({
+        id: bookings.id,
+        customerId: bookings.customerId,
+      })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+
+    if (!booking) {
+      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+    }
+
+    if (
+      requestedCustomerId !== null &&
+      (Number.isNaN(requestedCustomerId) || requestedCustomerId !== booking.customerId)
+    ) {
+      return NextResponse.json(
+        { error: 'customerId does not match the selected booking' },
+        { status: 400 }
+      );
     }
 
     // Generate invoice number
-    const invoiceNumber = `INV-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+    const invoiceNumber = `INV-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 
     const newPayment = await db.insert(payments).values({
       bookingId,
-      customerId,
+      customerId: booking.customerId,
       amount: Math.round(amount * 100), // convert to cents
       method: method || 'cash',
       invoiceNumber,

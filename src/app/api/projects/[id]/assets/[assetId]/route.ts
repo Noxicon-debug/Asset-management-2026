@@ -61,7 +61,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { error: (error as Error).message || 'Failed to delete asset' },
+      { error: 'Failed to delete asset' },
       { status: 500 }
     );
   }
