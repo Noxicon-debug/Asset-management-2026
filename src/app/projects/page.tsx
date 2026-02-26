@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, FolderKanban, Loader2, Plus, RefreshCw, Upload } from 'lucide-react';
@@ -215,12 +215,6 @@ export default function ProjectsPage() {
   }, [isPending, router, session]);
 
   useEffect(() => {
-    if (session?.user) {
-      void fetchAll();
-    }
-  }, [session]);
-
-  useEffect(() => {
     if (!selectedProjectId && projectRows.length > 0) {
       setSelectedProjectId(projectRows[0].project.id);
     }
@@ -232,7 +226,7 @@ export default function ProjectsPage() {
       setAssets([]);
       return;
     }
-    void fetchDetail(selectedProjectId);
+    void fetchDetail(selectedProjectId, true);
   }, [selectedProjectId]);
 
   useEffect(() => {
@@ -243,12 +237,14 @@ export default function ProjectsPage() {
     setStageDraft(nextState);
   }, [detail]);
 
-  const fetchAll = async () => {
+  const fetchAll = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true);
+      if (showLoading) {
+        setLoading(true);
+      }
       const [projectsRes, bookingsRes] = await Promise.all([
-        fetch('/api/projects'),
-        fetch('/api/bookings'),
+        fetch('/api/projects', { cache: 'no-store' }),
+        fetch('/api/bookings', { cache: 'no-store' }),
       ]);
       if (!projectsRes.ok || !bookingsRes.ok) {
         throw new Error('Failed to load projects');
@@ -262,16 +258,20 @@ export default function ProjectsPage() {
     } catch (error) {
       toast.error((error as Error).message || 'Failed to load projects');
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
-  const fetchDetail = async (projectId: number) => {
+  const fetchDetail = useCallback(async (projectId: number, showRefreshing = true) => {
     try {
-      setRefreshing(true);
+      if (showRefreshing) {
+        setRefreshing(true);
+      }
       const [detailRes, assetsRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}`),
-        fetch(`/api/projects/${projectId}/assets`),
+        fetch(`/api/projects/${projectId}`, { cache: 'no-store' }),
+        fetch(`/api/projects/${projectId}/assets`, { cache: 'no-store' }),
       ]);
       if (!detailRes.ok || !assetsRes.ok) {
         throw new Error('Failed to load project details');
@@ -285,16 +285,48 @@ export default function ProjectsPage() {
     } catch (error) {
       toast.error((error as Error).message || 'Failed to load project details');
     } finally {
-      setRefreshing(false);
+      if (showRefreshing) {
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  const refreshCurrent = async () => {
+    await fetchAll(false);
+    if (selectedProjectId) {
+      await fetchDetail(selectedProjectId, false);
     }
   };
 
-  const refreshCurrent = async () => {
-    await fetchAll();
-    if (selectedProjectId) {
-      await fetchDetail(selectedProjectId);
-    }
-  };
+  useEffect(() => {
+    if (!session?.user) return;
+
+    const refresh = () => {
+      void fetchAll(false);
+      if (selectedProjectId) {
+        void fetchDetail(selectedProjectId, false);
+      }
+    };
+
+    void fetchAll(true);
+
+    const intervalId = window.setInterval(refresh, 15000);
+    const onFocus = () => refresh();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [session, selectedProjectId, fetchAll, fetchDetail]);
 
   const handleCreateProject = async (event: React.FormEvent) => {
     event.preventDefault();

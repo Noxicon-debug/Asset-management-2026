@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession, authClient } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
@@ -73,17 +73,38 @@ interface TeamMember {
 interface UpcomingBooking {
   booking: {
     id: number;
-    startDate: Date;
-    endDate: Date;
+    startDate: string;
+    endDate: string;
     status: string;
   };
   customer: {
     name: string;
     email: string;
   } | null;
-  item: {
+  item:
+    | {
+        name: string;
+        category: string | null;
+      }
+    | null;
+  target?:
+    | {
+        type: 'asset';
+        item: {
+          name: string;
+          category: string | null;
+        } | null;
+      }
+    | {
+        type: 'package';
+        package: {
+          name: string;
+          description: string | null;
+        } | null;
+      };
+  package?: {
     name: string;
-    category: string | null;
+    description: string | null;
   } | null;
 }
 
@@ -147,22 +168,27 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (session?.user) {
-      fetchStats();
       fetchTeams();
       fetchUserProfile();
       fetchAllUsers();
     }
   }, [session]);
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async (showLoading = false) => {
     try {
-      setLoading(true);
+      if (showLoading) {
+        setLoading(true);
+      }
       const [itemsRes, bookingsRes, paymentsRes, customersRes] = await Promise.all([
-        fetch('/api/inventory'),
-        fetch('/api/bookings'),
-        fetch('/api/payments'),
-        fetch('/api/customers'),
+        fetch('/api/inventory', { cache: 'no-store' }),
+        fetch('/api/bookings', { cache: 'no-store' }),
+        fetch('/api/payments', { cache: 'no-store' }),
+        fetch('/api/customers', { cache: 'no-store' }),
       ]);
+
+      if (!itemsRes.ok || !bookingsRes.ok || !paymentsRes.ok || !customersRes.ok) {
+        throw new Error('Failed to fetch dashboard stats');
+      }
 
       const [items, bookings, payments, customers] = await Promise.all([
         itemsRes.json(),
@@ -221,9 +247,38 @@ export default function DashboardPage() {
       toast.error('Failed to load dashboard data');
       console.error(error);
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user) return;
+
+    const refresh = () => {
+      void fetchStats(false);
+    };
+
+    void fetchStats(true);
+
+    const intervalId = window.setInterval(refresh, 15000);
+    const onFocus = () => refresh();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [session, fetchStats]);
 
   const fetchTeams = async () => {
     try {
@@ -792,7 +847,12 @@ export default function DashboardPage() {
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <p className="font-medium text-white truncate">
-                                {event.item?.name || 'Unknown Item'}
+                                {(event.target?.type === 'asset'
+                                  ? event.target.item?.name
+                                  : event.target?.package?.name) ||
+                                  event.item?.name ||
+                                  event.package?.name ||
+                                  'Unknown Item'}
                               </p>
                               <p className="text-sm text-white/70">
                                 {event.customer?.name || 'Unknown Customer'}

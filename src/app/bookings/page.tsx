@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -209,12 +209,6 @@ export default function BookingOperationsPage() {
   }, [isPending, router, session]);
 
   useEffect(() => {
-    if (session?.user) {
-      void fetchAll();
-    }
-  }, [session]);
-
-  useEffect(() => {
     if (!selectedId && bookings.length > 0) {
       setSelectedId(bookings[0].booking.id);
     }
@@ -241,14 +235,16 @@ export default function BookingOperationsPage() {
     return () => clearInterval(timer);
   }, [session, anyProviderEnabled, settings.bookingSyncIntervalSeconds]);
 
-  const fetchAll = async () => {
+  const fetchAll = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true);
+      if (showLoading) {
+        setLoading(true);
+      }
       const [bookingsRes, customersRes, assetsRes, packagesRes] = await Promise.all([
-        fetch('/api/bookings'),
-        fetch('/api/customers'),
-        fetch('/api/inventory?type=fixed_asset'),
-        fetch('/api/packages'),
+        fetch('/api/bookings', { cache: 'no-store' }),
+        fetch('/api/customers', { cache: 'no-store' }),
+        fetch('/api/inventory?type=fixed_asset', { cache: 'no-store' }),
+        fetch('/api/packages', { cache: 'no-store' }),
       ]);
       if (!bookingsRes.ok || !customersRes.ok || !assetsRes.ok || !packagesRes.ok) {
         throw new Error('Failed to fetch booking operations data');
@@ -269,9 +265,38 @@ export default function BookingOperationsPage() {
       toast.error('Failed to load booking operations data');
       console.error(error);
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user) return;
+
+    const refresh = () => {
+      void fetchAll(false);
+    };
+
+    void fetchAll(true);
+
+    const intervalId = window.setInterval(refresh, 15000);
+    const onFocus = () => refresh();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [session, fetchAll]);
 
   const handleSync = async (showFeedback = true) => {
     try {

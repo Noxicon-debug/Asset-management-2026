@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
@@ -58,7 +58,9 @@ interface Booking {
   booking: {
     id: number;
     customerId: number;
-    itemId: number;
+    itemId: number | null;
+    packageId?: number | null;
+    targetType?: 'asset' | 'package';
   };
   customer: {
     name: string;
@@ -67,6 +69,25 @@ interface Booking {
     name: string;
     price: number;
   } | null;
+  package?: {
+    name: string;
+    description: string | null;
+  } | null;
+  target?:
+    | {
+        type: 'asset';
+        item: {
+          name: string;
+          price?: number;
+        } | null;
+      }
+    | {
+        type: 'package';
+        package: {
+          name: string;
+          description: string | null;
+        } | null;
+      };
 }
 
 export default function PaymentsPage() {
@@ -90,18 +111,14 @@ export default function PaymentsPage() {
     }
   }, [session, isPending, router]);
 
-  useEffect(() => {
-    if (session?.user) {
-      fetchData();
-    }
-  }, [session]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async (showLoading = false) => {
     try {
-      setLoading(true);
+      if (showLoading) {
+        setLoading(true);
+      }
       const [paymentsRes, bookingsRes] = await Promise.all([
-        fetch('/api/payments'),
-        fetch('/api/bookings'),
+        fetch('/api/payments', { cache: 'no-store' }),
+        fetch('/api/bookings', { cache: 'no-store' }),
       ]);
 
       if (!paymentsRes.ok || !bookingsRes.ok) {
@@ -119,8 +136,55 @@ export default function PaymentsPage() {
       toast.error('Failed to load data');
       console.error(error);
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user) return;
+
+    const refresh = () => {
+      void fetchData(false);
+    };
+
+    void fetchData(true);
+
+    const intervalId = window.setInterval(refresh, 15000);
+    const onFocus = () => refresh();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [session, fetchData]);
+
+  const getBookingDisplayName = (booking: Booking) => {
+    if (booking.target?.type === 'package') {
+      return booking.target.package?.name || booking.package?.name || 'Package';
+    }
+    if (booking.target?.type === 'asset') {
+      return booking.target.item?.name || booking.item?.name || 'Asset';
+    }
+    return booking.item?.name || booking.package?.name || 'Booking';
+  };
+
+  const getBookingSuggestedAmount = (booking: Booking | undefined) => {
+    if (!booking) return '';
+    const priceCents =
+      booking.item?.price ??
+      (booking.target?.type === 'asset' ? booking.target.item?.price || null : null);
+    return typeof priceCents === 'number' ? (priceCents / 100).toString() : '';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -132,7 +196,7 @@ export default function PaymentsPage() {
     }
 
     try {
-      const booking = bookings.find((b) => b.booking.id === parseInt(formData.bookingId));
+      const booking = bookings.find((b) => b.booking.id === parseInt(formData.bookingId, 10));
       if (!booking) throw new Error('Booking not found');
 
       const response = await fetch('/api/payments', {
@@ -151,7 +215,7 @@ export default function PaymentsPage() {
       toast.success('Invoice created successfully');
       setShowAddDialog(false);
       resetForm();
-      fetchData();
+      void fetchData(false);
     } catch (error) {
       toast.error('Failed to create payment');
       console.error(error);
@@ -171,7 +235,7 @@ export default function PaymentsPage() {
       if (!response.ok) throw new Error('Failed to update payment');
 
       toast.success('Payment marked as paid');
-      fetchData();
+      void fetchData(false);
     } catch (error) {
       toast.error('Failed to update payment');
       console.error(error);
@@ -287,11 +351,13 @@ export default function PaymentsPage() {
                       id="booking"
                       value={formData.bookingId}
                       onChange={(e) => {
-                        const booking = bookings.find(b => b.booking.id === parseInt(e.target.value));
+                        const booking = bookings.find(
+                          (b) => b.booking.id === parseInt(e.target.value, 10)
+                        );
                         setFormData({
                           ...formData,
                           bookingId: e.target.value,
-                          amount: booking?.item ? (booking.item.price / 100).toString() : '',
+                          amount: getBookingSuggestedAmount(booking),
                         });
                       }}
                       className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
@@ -300,7 +366,8 @@ export default function PaymentsPage() {
                       <option value="">Select a booking</option>
                       {bookings.map((booking) => (
                         <option key={booking.booking.id} value={booking.booking.id}>
-                          {booking.customer?.name} - {booking.item?.name}
+                          {booking.customer?.name || 'Unknown Customer'} -{' '}
+                          {getBookingDisplayName(booking)}
                         </option>
                       ))}
                     </select>
