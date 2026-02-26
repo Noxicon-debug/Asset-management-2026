@@ -12,6 +12,11 @@ export const INVENTORY_FILE_COLUMNS = [
   'name',
   'description',
   'category',
+  'serialNumber',
+  'model',
+  'yearPurchased',
+  'depreciationRate',
+  'specsJson',
   'itemType',
   'quantity',
   'available',
@@ -27,6 +32,11 @@ export type InventoryRoundTripRow = {
   name: string;
   description: string;
   category: string;
+  serialNumber: string;
+  model: string;
+  yearPurchased: number | '';
+  depreciationRate: number;
+  specsJson: string;
   itemType: InventoryItemType;
   quantity: number;
   available: number;
@@ -41,6 +51,7 @@ export type ParsedInventoryUpload = {
 };
 
 const KNOWN_ITEM_TYPES = new Set<string>(INVENTORY_ITEM_TYPES);
+const KNOWN_ITEM_STATUSES = new Set(['available', 'maintenance', 'retired']);
 
 const toTrimmedText = (value: unknown) => {
   if (typeof value === 'string') return value.trim();
@@ -150,6 +161,14 @@ export const buildInventoryTemplateRows = (
         ? 'Primary camera asset'
         : 'Single-use consumable',
     category: itemType === 'fixed_asset' ? 'Production' : 'Supplies',
+    serialNumber: itemType === 'fixed_asset' ? 'SN-0001' : '',
+    model: itemType === 'fixed_asset' ? 'Sony FX3' : '',
+    yearPurchased: itemType === 'fixed_asset' ? new Date().getFullYear() : '',
+    depreciationRate: itemType === 'fixed_asset' ? 20 : 0,
+    specsJson:
+      itemType === 'fixed_asset'
+        ? '{"profile":"camera","sensor":"Full Frame","video":"4K"}'
+        : '',
     itemType,
     quantity: itemType === 'fixed_asset' ? 4 : 120,
     available: itemType === 'fixed_asset' ? 4 : 120,
@@ -164,6 +183,11 @@ export type NormalizedInventoryImportRow = {
   name: string;
   description: string | null;
   category: string | null;
+  serialNumber: string | null;
+  model: string | null;
+  yearPurchased: number | null;
+  depreciationRate: number;
+  specsJson: string | null;
   itemType: InventoryItemType;
   quantity: number;
   available: number;
@@ -185,15 +209,55 @@ export const normalizeInventoryImportRow = (
   const availableRaw = parseInteger(
     valueFrom(row, 'available', 'availableqty', 'available_quantity')
   );
-  const status = toTrimmedText(valueFrom(row, 'status')) || 'available';
+  const rawStatus = toTrimmedText(valueFrom(row, 'status')).toLowerCase();
+  const status = rawStatus || 'available';
   const description = toTrimmedText(valueFrom(row, 'description')) || null;
   const category = toTrimmedText(valueFrom(row, 'category')) || null;
   const imageUrl = toTrimmedText(valueFrom(row, 'imageurl', 'image_url')) || null;
+  const serialNumber = toTrimmedText(
+    valueFrom(row, 'serialnumber', 'serial_number', 'serial')
+  ) || null;
+  const model = toTrimmedText(valueFrom(row, 'model', 'modelname', 'model_name')) || null;
+  const yearPurchasedRaw = parseInteger(
+    valueFrom(row, 'yearpurchased', 'year_purchased', 'purchaseyear')
+  );
+  const depreciationRaw = parseNumber(
+    valueFrom(row, 'depreciationrate', 'depreciation_rate', 'depreciation')
+  );
+  const specsRaw = toTrimmedText(valueFrom(row, 'specsjson', 'specs_json', 'specs'));
 
   const rowItemTypeText = toTrimmedText(valueFrom(row, 'itemtype', 'item_type'));
   const itemType = KNOWN_ITEM_TYPES.has(rowItemTypeText)
     ? (rowItemTypeText as InventoryItemType)
     : fallbackItemType;
+
+  const yearPurchased =
+    itemType === 'fixed_asset' && yearPurchasedRaw !== null ? yearPurchasedRaw : null;
+  if (yearPurchased !== null && (yearPurchased < 1900 || yearPurchased > 2100)) {
+    return { ok: false, message: 'yearPurchased must be between 1900 and 2100' };
+  }
+
+  const depreciationRate =
+    itemType === 'fixed_asset' && depreciationRaw !== null
+      ? Math.round(depreciationRaw)
+      : 0;
+  if (depreciationRate < 0 || depreciationRate > 100) {
+    return { ok: false, message: 'depreciationRate must be between 0 and 100' };
+  }
+
+  let specsJson: string | null = null;
+  if (itemType === 'fixed_asset' && specsRaw) {
+    try {
+      const parsed = JSON.parse(specsRaw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        specsJson = JSON.stringify(parsed);
+      } else {
+        specsJson = JSON.stringify({ notes: specsRaw });
+      }
+    } catch {
+      specsJson = JSON.stringify({ notes: specsRaw });
+    }
+  }
 
   if (!barcode) {
     return { ok: false, message: 'barcode is required' };
@@ -215,6 +279,9 @@ export const normalizeInventoryImportRow = (
   if (available > quantity) {
     return { ok: false, message: 'available cannot exceed quantity' };
   }
+  if (!KNOWN_ITEM_STATUSES.has(status)) {
+    return { ok: false, message: 'status must be available, maintenance, or retired' };
+  }
 
   return {
     ok: true,
@@ -223,6 +290,11 @@ export const normalizeInventoryImportRow = (
       name,
       description,
       category,
+      serialNumber: itemType === 'fixed_asset' ? serialNumber : null,
+      model: itemType === 'fixed_asset' ? model : null,
+      yearPurchased,
+      depreciationRate,
+      specsJson,
       itemType,
       quantity,
       available,
@@ -239,6 +311,11 @@ export const inventoryDbRowsToRoundTripRows = (
     name: string;
     description: string | null;
     category: string | null;
+    serialNumber: string | null;
+    model: string | null;
+    yearPurchased: number | null;
+    depreciationRate: number | null;
+    specsJson: string | null;
     itemType: string;
     quantity: number;
     available: number;
@@ -252,6 +329,14 @@ export const inventoryDbRowsToRoundTripRows = (
     name: row.name,
     description: row.description || '',
     category: row.category || '',
+    serialNumber: row.serialNumber || '',
+    model: row.model || '',
+    yearPurchased:
+      row.yearPurchased && Number.isFinite(row.yearPurchased) ? row.yearPurchased : '',
+    depreciationRate: Number.isFinite(Number(row.depreciationRate))
+      ? Math.max(0, Math.min(100, Math.round(Number(row.depreciationRate || 0))))
+      : 0,
+    specsJson: row.specsJson || '',
     itemType: KNOWN_ITEM_TYPES.has(row.itemType)
       ? (row.itemType as InventoryItemType)
       : 'fixed_asset',

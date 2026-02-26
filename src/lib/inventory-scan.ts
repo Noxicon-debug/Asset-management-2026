@@ -55,6 +55,20 @@ export const applyInventoryBarcodeAction = async (payload: {
       );
     }
 
+    if (payload.action === 'checkout' && item.status !== 'available') {
+      throw new InventoryScanError(
+        `Item status is ${item.status}. Only available items can be checked out.`,
+        400
+      );
+    }
+
+    if (payload.action === 'checkin' && item.status === 'retired') {
+      throw new InventoryScanError(
+        'Retired items cannot be checked in via barcode operation',
+        400
+      );
+    }
+
     if (payload.action === 'checkout') {
       if (item.available < quantity) {
         throw new InventoryScanError('Insufficient available quantity', 400);

@@ -19,7 +19,17 @@ export async function GET(request: NextRequest) {
     .leftJoin(bookings, eq(payments.bookingId, bookings.id))
     .leftJoin(customers, eq(payments.customerId, customers.id));
 
-    return NextResponse.json(allPayments);
+    const normalized = allPayments.map((entry) => ({
+      ...entry,
+      payment: {
+        ...entry.payment,
+        invoiceNumber:
+          entry.payment.invoiceNumber ||
+          `INV-${String(entry.payment.id).padStart(6, '0')}`,
+      },
+    }));
+
+    return NextResponse.json(normalized);
   } catch (error) {
     console.error('Error fetching payments:', error);
     return NextResponse.json({ error: 'Failed to fetch payments' }, { status: 500 });

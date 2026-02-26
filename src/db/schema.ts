@@ -77,6 +77,11 @@ export const inventoryItems = pgTable('inventory_items', {
   description: text('description'),
   barcode: text('barcode').unique(),
   category: text('category'),
+  serialNumber: text('serial_number'),
+  model: text('model'),
+  yearPurchased: integer('year_purchased'),
+  depreciationRate: integer('depreciation_rate').notNull().default(0),
+  specsJson: text('specs_json'),
   itemType: text('item_type').notNull().default('fixed_asset'), // fixed_asset | consumable
   quantity: integer('quantity').notNull().default(0),
   available: integer('available').notNull().default(0),

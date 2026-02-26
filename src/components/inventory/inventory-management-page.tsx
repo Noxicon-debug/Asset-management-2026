@@ -31,6 +31,7 @@ import {
   Edit,
   FileSpreadsheet,
   FileUp,
+  Loader2,
   Package,
   Plus,
   Search,
@@ -46,6 +47,11 @@ interface InventoryItem {
   description: string | null;
   barcode: string | null;
   category: string | null;
+  serialNumber: string | null;
+  model: string | null;
+  yearPurchased: number | null;
+  depreciationRate: number;
+  specsJson: string | null;
   itemType: 'fixed_asset' | 'consumable';
   quantity: number;
   available: number;
@@ -87,6 +93,42 @@ const getAuthHeader = () => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+const detectAssetProfile = (input: { name: string; category: string; model: string }) => {
+  const combined = `${input.name} ${input.category} ${input.model}`.toLowerCase();
+  if (/\b(pc|computer|laptop|desktop|workstation|macbook)\b/.test(combined)) {
+    return 'pc';
+  }
+  if (/\b(camera|dslr|mirrorless|camcorder|cinema|cine)\b/.test(combined)) {
+    return 'camera';
+  }
+  return 'general';
+};
+
+const normalizeSpecsInput = (raw: string) => {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    return { notes: trimmed };
+  } catch {
+    return { notes: trimmed };
+  }
+};
+
+const formatSpecsForEdit = (raw: string | null) => {
+  if (!raw) return '';
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return JSON.stringify(parsed, null, 2);
+    }
+  } catch {
+    return raw;
+  }
+  return raw;
+};
+
 export function InventoryManagementPage({
   itemType,
   pageTitle,
@@ -109,11 +151,17 @@ export function InventoryManagementPage({
   const [importing, setImporting] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importSummary, setImportSummary] = useState<ImportSummary>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     barcode: '',
     category: '',
+    serialNumber: '',
+    model: '',
+    yearPurchased: '',
+    depreciationRate: 0,
+    specsText: '',
     quantity: 0,
     price: 0,
     status: 'available',
@@ -121,6 +169,17 @@ export function InventoryManagementPage({
   });
 
   const canImport = role === 'admin';
+  const detectedAssetProfile = detectAssetProfile({
+    name: formData.name,
+    category: formData.category,
+    model: formData.model,
+  });
+  const specsPlaceholder =
+    detectedAssetProfile === 'pc'
+      ? '{"profile":"pc","cpu":"Intel i9","ram":"32GB","storage":"2TB NVMe","gpu":"RTX 4080"}'
+      : detectedAssetProfile === 'camera'
+        ? '{"profile":"camera","sensor":"Full Frame","lens":"24-70mm","video":"4K 60p"}'
+        : '{"notes":"Additional technical specs"}';
 
   useEffect(() => {
     if (!isPending && !session?.user) {
@@ -177,6 +236,11 @@ export function InventoryManagementPage({
       description: '',
       barcode: '',
       category: '',
+      serialNumber: '',
+      model: '',
+      yearPurchased: '',
+      depreciationRate: 0,
+      specsText: '',
       quantity: 0,
       price: 0,
       status: 'available',
@@ -184,8 +248,42 @@ export function InventoryManagementPage({
     });
   };
 
+  const handleImageUpload = async (file: File) => {
+    try {
+      setUploadingImage(true);
+      const payload = new FormData();
+      payload.append('file', file);
+
+      const response = await fetch('/api/inventory/upload', {
+        method: 'POST',
+        body: payload,
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || typeof body?.url !== 'string') {
+        throw new Error(body?.error || 'Failed to upload image');
+      }
+
+      setFormData((previous) => ({
+        ...previous,
+        imageUrl: body.url,
+      }));
+      toast.success('Image uploaded');
+    } catch (error) {
+      toast.error((error as Error).message || 'Image upload failed');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (itemType === 'fixed_asset' && (detectedAssetProfile === 'pc' || detectedAssetProfile === 'camera')) {
+      if (!formData.specsText.trim()) {
+        toast.error('Specs are required for PC or camera assets');
+        return;
+      }
+    }
 
     try {
       const url = editingItem ? `/api/inventory/${editingItem.id}` : '/api/inventory';
@@ -195,7 +293,23 @@ export function InventoryManagementPage({
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...formData,
+          name: formData.name,
+          description: formData.description,
+          barcode: formData.barcode,
+          category: formData.category,
+          serialNumber: itemType === 'fixed_asset' ? formData.serialNumber : null,
+          model: itemType === 'fixed_asset' ? formData.model : null,
+          yearPurchased:
+            itemType === 'fixed_asset' && formData.yearPurchased.trim()
+              ? Number(formData.yearPurchased)
+              : null,
+          depreciationRate:
+            itemType === 'fixed_asset' ? Number(formData.depreciationRate || 0) : 0,
+          specs: itemType === 'fixed_asset' ? normalizeSpecsInput(formData.specsText) : null,
+          quantity: formData.quantity,
+          price: formData.price,
+          status: formData.status,
+          imageUrl: formData.imageUrl,
           itemType,
         }),
       });
@@ -238,6 +352,13 @@ export function InventoryManagementPage({
       description: item.description || '',
       barcode: item.barcode || '',
       category: item.category || '',
+      serialNumber: item.serialNumber || '',
+      model: item.model || '',
+      yearPurchased:
+        typeof item.yearPurchased === 'number' ? String(item.yearPurchased) : '',
+      depreciationRate:
+        typeof item.depreciationRate === 'number' ? item.depreciationRate : 0,
+      specsText: formatSpecsForEdit(item.specsJson),
       quantity: item.quantity,
       price: item.price / 100,
       status: item.status,
@@ -426,6 +547,16 @@ export function InventoryManagementPage({
     } finally {
       setImporting(false);
     }
+  };
+
+  const getItemStatusBadgeClass = (status: string) => {
+    if (status === 'available') {
+      return 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-200';
+    }
+    if (status === 'maintenance') {
+      return 'border border-orange-400/40 bg-orange-500/20 text-orange-200';
+    }
+    return 'border border-red-400/40 bg-red-500/20 text-red-200';
   };
 
   const headingTitle = useMemo(() => `${pageTitle} (${items.length})`, [items.length, pageTitle]);
@@ -741,6 +872,96 @@ export function InventoryManagementPage({
                             className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
                           />
                         </div>
+                        {itemType === 'fixed_asset' && (
+                          <>
+                            <div>
+                              <Label htmlFor="serialNumber" className="text-white">
+                                Serial Number
+                              </Label>
+                              <Input
+                                id="serialNumber"
+                                value={formData.serialNumber}
+                                onChange={(event) =>
+                                  setFormData({ ...formData, serialNumber: event.target.value })
+                                }
+                                placeholder="e.g., SN-ABC1234"
+                                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="model" className="text-white">
+                                Model
+                              </Label>
+                              <Input
+                                id="model"
+                                value={formData.model}
+                                onChange={(event) =>
+                                  setFormData({ ...formData, model: event.target.value })
+                                }
+                                placeholder="e.g., Sony FX3"
+                                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="yearPurchased" className="text-white">
+                                Year Purchased
+                              </Label>
+                              <Input
+                                id="yearPurchased"
+                                type="number"
+                                min="1900"
+                                max="2100"
+                                value={formData.yearPurchased}
+                                onChange={(event) =>
+                                  setFormData({ ...formData, yearPurchased: event.target.value })
+                                }
+                                className="bg-white/10 border-white/20 text-white"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="depreciationRate" className="text-white">
+                                Depreciation (% / year)
+                              </Label>
+                              <Input
+                                id="depreciationRate"
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={formData.depreciationRate}
+                                onChange={(event) =>
+                                  setFormData({
+                                    ...formData,
+                                    depreciationRate: Math.max(
+                                      0,
+                                      Math.min(100, parseInt(event.target.value, 10) || 0)
+                                    ),
+                                  })
+                                }
+                                className="bg-white/10 border-white/20 text-white"
+                              />
+                            </div>
+                            <div className="col-span-2">
+                              <Label htmlFor="specsText" className="text-white">
+                                Technical Specs {detectedAssetProfile !== 'general' ? '*' : ''}
+                              </Label>
+                              <textarea
+                                id="specsText"
+                                rows={4}
+                                value={formData.specsText}
+                                onChange={(event) =>
+                                  setFormData({ ...formData, specsText: event.target.value })
+                                }
+                                placeholder={specsPlaceholder}
+                                className="w-full rounded-md border border-white/20 bg-white/10 px-3 py-2 text-white placeholder:text-white/50"
+                              />
+                              {detectedAssetProfile !== 'general' && (
+                                <p className="mt-1 text-xs text-orange-200">
+                                  Detected {detectedAssetProfile.toUpperCase()} profile. Provide specs for better asset tracking.
+                                </p>
+                              )}
+                            </div>
+                          </>
+                        )}
                         <div>
                           <Label htmlFor="quantity" className="text-white">
                             Quantity *
@@ -810,6 +1031,35 @@ export function InventoryManagementPage({
                             placeholder="https://..."
                             className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
                           />
+                          <div className="mt-2 flex items-center gap-2">
+                            <Input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                if (file) {
+                                  void handleImageUpload(file);
+                                }
+                                event.currentTarget.value = '';
+                              }}
+                              className="bg-white/10 border-white/20 text-white"
+                            />
+                            {uploadingImage ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-white/70" />
+                            ) : null}
+                          </div>
+                          <p className="mt-1 text-xs text-white/60">
+                            Uploaded images are saved locally and replicated during hybrid sync.
+                          </p>
+                          {formData.imageUrl ? (
+                            <div className="mt-2">
+                              <img
+                                src={formData.imageUrl}
+                                alt="Item preview"
+                                className="h-20 w-20 rounded border border-white/20 object-cover"
+                              />
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                       <div className="flex justify-end gap-2 pt-4">
@@ -865,9 +1115,16 @@ export function InventoryManagementPage({
                   <Table>
                     <TableHeader>
                       <TableRow className="border-white/10">
-                        <TableHead className="text-white/80">Name</TableHead>
+                        <TableHead className="text-white/80">Asset</TableHead>
                         <TableHead className="text-white/80">Category</TableHead>
                         <TableHead className="text-white/80">Barcode</TableHead>
+                        {itemType === 'fixed_asset' && (
+                          <>
+                            <TableHead className="text-white/80">Serial</TableHead>
+                            <TableHead className="text-white/80">Model / Year</TableHead>
+                            <TableHead className="text-white/80">Depreciation</TableHead>
+                          </>
+                        )}
                         <TableHead className="text-white/80">Quantity</TableHead>
                         <TableHead className="text-white/80">Available</TableHead>
                         <TableHead className="text-white/80">Price</TableHead>
@@ -878,27 +1135,59 @@ export function InventoryManagementPage({
                     <TableBody>
                       {items.map((item) => (
                         <TableRow key={item.id} className="border-white/10">
-                          <TableCell className="font-medium text-white">{item.name}</TableCell>
+                          <TableCell className="font-medium text-white">
+                            <div className="flex items-center gap-2">
+                              {item.imageUrl ? (
+                                <>
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.name}
+                                    className="h-9 w-9 rounded border border-white/20 object-cover"
+                                  />
+                                </>
+                              ) : (
+                                <div className="h-9 w-9 rounded border border-white/20 bg-white/5 flex items-center justify-center text-white/50">
+                                  <Package className="h-4 w-4" />
+                                </div>
+                              )}
+                              <span>{item.name}</span>
+                            </div>
+                          </TableCell>
                           <TableCell className="text-white/80">{item.category || '-'}</TableCell>
                           <TableCell className="font-mono text-sm text-white/80">
                             {item.barcode || '-'}
                           </TableCell>
+                          {itemType === 'fixed_asset' && (
+                            <>
+                              <TableCell className="font-mono text-sm text-white/80">
+                                {item.serialNumber || '-'}
+                              </TableCell>
+                              <TableCell className="text-white/80">
+                                <div className="flex flex-col">
+                                  <span>{item.model || '-'}</span>
+                                  <span className="text-xs text-white/50">
+                                    {item.yearPurchased ? `Purchased ${item.yearPurchased}` : 'Year n/a'}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-white/80">
+                                {Math.max(0, Math.min(100, Number(item.depreciationRate || 0)))}%
+                              </TableCell>
+                            </>
+                          )}
                           <TableCell className="text-white/80">{item.quantity}</TableCell>
                           <TableCell className="text-white/80">{item.available}</TableCell>
                           <TableCell className="text-white/80">
                             ${(item.price / 100).toFixed(2)}
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                item.status === 'available'
-                                  ? 'default'
-                                  : item.status === 'maintenance'
-                                    ? 'secondary'
-                                    : 'destructive'
-                              }
-                            >
-                              {item.status}
+                            <Badge className={getItemStatusBadgeClass(item.status)}>
+                              <span className="mr-1">●</span>
+                              {item.status === 'available'
+                                ? 'Available'
+                                : item.status === 'maintenance'
+                                  ? 'Maintenance'
+                                  : 'Retired'}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">

@@ -218,13 +218,33 @@ const getOrCreateState = async (peerNodeId: string) => {
 
 const sha256Hex = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
+const UPLOADS_ROOT = path.resolve(process.cwd(), 'public', 'uploads');
+
+const resolveWithinPublicUploads = (relativeUrl: string) => {
+  const trimmed = relativeUrl.trim();
+  if (!trimmed.startsWith('/uploads/')) {
+    throw new Error('invalid_upload_url');
+  }
+
+  const normalizedRelative = trimmed.replace(/^\/+/, '');
+  const absolutePath = path.resolve(process.cwd(), 'public', normalizedRelative);
+  if (absolutePath !== UPLOADS_ROOT && !absolutePath.startsWith(`${UPLOADS_ROOT}${path.sep}`)) {
+    throw new Error('upload_path_outside_root');
+  }
+
+  return {
+    absolutePath,
+    normalizedRelativeUrl: `/${normalizedRelative}`,
+  };
+};
+
 const withInlineFile = async (params: {
   entity: HybridEntity;
   op: 'upsert' | 'delete';
   payload: Record<string, unknown> | null;
   runtime: HybridRuntime;
 }) => {
-  if (params.entity !== 'project_assets' || params.op !== 'upsert' || !params.payload) {
+  if (params.op !== 'upsert' || !params.payload) {
     return params.payload;
   }
 
@@ -232,6 +252,41 @@ const withInlineFile = async (params: {
     typeof params.payload.__hybrid_file_data_base64 === 'string' &&
     params.payload.__hybrid_file_data_base64.length > 0
   ) {
+    return params.payload;
+  }
+
+  if (params.entity === 'inventory_items') {
+    const imageUrl =
+      typeof params.payload.image_url === 'string' ? params.payload.image_url.trim() : '';
+    if (!imageUrl || !params.runtime.hybridSyncIncludeSmallUploads) {
+      return params.payload;
+    }
+    if (!imageUrl.startsWith('/uploads/')) {
+      return params.payload;
+    }
+
+    try {
+      const { absolutePath, normalizedRelativeUrl } = resolveWithinPublicUploads(imageUrl);
+      const maxBytes = params.runtime.hybridSyncSmallUploadMaxMb * 1024 * 1024;
+      const fileBuffer = await readFile(absolutePath);
+      if (fileBuffer.length > maxBytes) return params.payload;
+
+      return {
+        ...params.payload,
+        __hybrid_file_data_base64: fileBuffer.toString('base64'),
+        __hybrid_file_mime_type:
+          typeof params.payload.image_mime_type === 'string'
+            ? params.payload.image_mime_type
+            : null,
+        __hybrid_file_size_bytes: fileBuffer.length,
+        __hybrid_upload_relative_url: normalizedRelativeUrl,
+      };
+    } catch {
+      return params.payload;
+    }
+  }
+
+  if (params.entity !== 'project_assets') {
     return params.payload;
   }
 
@@ -274,10 +329,22 @@ const persistInlineFileIfPresent = async (
     typeof payload.__hybrid_file_data_base64 === 'string'
       ? payload.__hybrid_file_data_base64
       : null;
+  if (!base64Data) return false;
+
+  const uploadRelativeUrl =
+    typeof payload.__hybrid_upload_relative_url === 'string'
+      ? payload.__hybrid_upload_relative_url.trim()
+      : null;
+  if (base64Data && uploadRelativeUrl) {
+    const { absolutePath } = resolveWithinPublicUploads(uploadRelativeUrl);
+    await mkdir(path.dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, Buffer.from(base64Data, 'base64'));
+    return true;
+  }
+
   const relativePath =
     typeof payload.nas_relative_path === 'string' ? payload.nas_relative_path.trim() : null;
-
-  if (!base64Data || !relativePath) return false;
+  if (!relativePath) return false;
 
   const { absolutePath } = resolveWithinNasRoot(runtime.nasRootPath, relativePath);
   await mkdir(path.dirname(absolutePath), { recursive: true });

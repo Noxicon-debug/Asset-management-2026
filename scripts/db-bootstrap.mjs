@@ -223,6 +223,11 @@ const statements = [
     "description" text,
     "barcode" text UNIQUE,
     "category" text,
+    "serial_number" text,
+    "model" text,
+    "year_purchased" integer,
+    "depreciation_rate" integer NOT NULL DEFAULT 0,
+    "specs_json" text,
     "item_type" text NOT NULL DEFAULT 'fixed_asset',
     "quantity" integer NOT NULL DEFAULT 0,
     "available" integer NOT NULL DEFAULT 0,
@@ -1066,6 +1071,26 @@ const statements = [
   ADD COLUMN IF NOT EXISTS "item_type" text NOT NULL DEFAULT 'fixed_asset';
   `,
   `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "serial_number" text;
+  `,
+  `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "model" text;
+  `,
+  `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "year_purchased" integer;
+  `,
+  `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "depreciation_rate" integer NOT NULL DEFAULT 0;
+  `,
+  `
+  ALTER TABLE "inventory_items"
+  ADD COLUMN IF NOT EXISTS "specs_json" text;
+  `,
+  `
   ALTER TABLE "bookings"
   ADD COLUMN IF NOT EXISTS "package_id" integer REFERENCES "packages"("id") ON DELETE SET NULL;
   `,
@@ -1251,6 +1276,16 @@ const statements = [
     "created_at" timestamp NOT NULL DEFAULT now(),
     "updated_at" timestamp NOT NULL DEFAULT now()
   );
+  `,
+  `
+  UPDATE "payments"
+  SET "invoice_number" = CONCAT(
+    'INV-',
+    TO_CHAR(COALESCE("created_at", now()), 'YYYYMMDD'),
+    '-',
+    LPAD("id"::text, 6, '0')
+  )
+  WHERE "invoice_number" IS NULL OR BTRIM("invoice_number") = '';
   `,
   `
   CREATE TABLE IF NOT EXISTS "teams" (

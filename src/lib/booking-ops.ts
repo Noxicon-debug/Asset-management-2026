@@ -84,6 +84,7 @@ export const assertComponentsAvailable = async (tx: Tx, components: BookingCompo
         id: inventoryItems.id,
         name: inventoryItems.name,
         available: inventoryItems.available,
+        status: inventoryItems.status,
       })
       .from(inventoryItems)
       .where(eq(inventoryItems.id, component.itemId))
@@ -91,6 +92,9 @@ export const assertComponentsAvailable = async (tx: Tx, components: BookingCompo
 
     if (!item) {
       throw new Error(`Inventory item ${component.itemId} not found`);
+    }
+    if (item.status !== 'available') {
+      throw new Error(`${item.name} is ${item.status} and cannot be booked`);
     }
     if (item.available < component.quantity) {
       throw new Error(`Insufficient availability for ${item.name}`);

@@ -187,6 +187,9 @@ export default function PaymentsPage() {
     return typeof priceCents === 'number' ? (priceCents / 100).toString() : '';
   };
 
+  const getInvoiceNumber = (payment: Payment['payment']) =>
+    payment.invoiceNumber || `INV-${String(payment.id).padStart(6, '0')}`;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -491,7 +494,7 @@ export default function PaymentsPage() {
                       {sortedPayments.map(({ payment, customer }) => (
                         <TableRow key={payment.id} className="border-white/10">
                           <TableCell className="font-mono text-sm text-white">
-                            {payment.invoiceNumber}
+                            {getInvoiceNumber(payment)}
                           </TableCell>
                           <TableCell className="font-medium text-white">
                             {customer?.name || 'Unknown'}
@@ -560,7 +563,7 @@ export default function PaymentsPage() {
                   <div>
                     <h3 className="text-2xl font-bold text-white">INVOICE</h3>
                     <p className="text-sm text-white/70 mt-1">
-                      #{selectedInvoice.payment.invoiceNumber}
+                      #{getInvoiceNumber(selectedInvoice.payment)}
                     </p>
                   </div>
                   <Badge variant={getStatusColor(selectedInvoice.payment.status)} className="text-sm">

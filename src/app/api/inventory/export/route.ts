@@ -38,7 +38,9 @@ export async function GET(request: NextRequest) {
         or(
           ilike(inventoryItems.name, value),
           ilike(inventoryItems.category, value),
-          ilike(inventoryItems.barcode, value)
+          ilike(inventoryItems.barcode, value),
+          ilike(inventoryItems.serialNumber, value),
+          ilike(inventoryItems.model, value)
         )
       );
     }

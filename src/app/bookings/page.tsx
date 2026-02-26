@@ -243,7 +243,7 @@ export default function BookingOperationsPage() {
       const [bookingsRes, customersRes, assetsRes, packagesRes] = await Promise.all([
         fetch('/api/bookings', { cache: 'no-store' }),
         fetch('/api/customers', { cache: 'no-store' }),
-        fetch('/api/inventory?type=fixed_asset', { cache: 'no-store' }),
+        fetch('/api/inventory?type=fixed_asset&status=available', { cache: 'no-store' }),
         fetch('/api/packages', { cache: 'no-store' }),
       ]);
       if (!bookingsRes.ok || !customersRes.ok || !assetsRes.ok || !packagesRes.ok) {
