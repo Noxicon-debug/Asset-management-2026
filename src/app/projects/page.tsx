@@ -550,10 +550,16 @@ export default function ProjectsPage() {
 
   if (isPending || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div
+        className="min-h-screen flex items-center justify-center"
+        style={{
+          background:
+            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+        }}
+      >
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto" />
-          <p className="mt-3 text-muted-foreground">Loading projects...</p>
+          <p className="mt-3 text-white/80">Loading projects...</p>
         </div>
       </div>
     );
@@ -563,14 +569,26 @@ export default function ProjectsPage() {
 
   return (
     <div
-      className="min-h-screen p-4 md:p-8"
+      className="min-h-screen relative"
       style={{
         background:
           'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
       }}
     >
-      <div className="max-w-7xl mx-auto space-y-4">
-        <div className="flex items-center gap-3">
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: 'var(--app-bg-image)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+          opacity: 'var(--app-bg-overlay-opacity)',
+        }}
+      />
+
+      <div className="relative z-10 p-4 md:p-8">
+        <div className="max-w-7xl mx-auto space-y-4">
+          <div className="flex items-center gap-3">
           <Link href="/dashboard">
             <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
               <ArrowLeft className="h-4 w-4" />
@@ -1081,6 +1099,7 @@ export default function ProjectsPage() {
               </>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ import {
   Home,
   PackageSearch,
   Settings,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -35,6 +36,7 @@ const items: SidebarItem[] = [
   { label: 'Bookings', href: '/bookings', protected: true, icon: BookOpenCheck },
   { label: 'Payments', href: '/payments', protected: true, icon: CreditCard },
   { label: 'Customers', href: '/customers', protected: true, icon: Users },
+  { label: 'Users', href: '/users', protected: true, icon: UserPlus },
   { label: 'Settings', href: '/settings', protected: true, icon: Settings },
 ];
 

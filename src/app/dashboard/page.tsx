@@ -306,12 +306,7 @@ export default function DashboardPage() {
 
   const fetchUserProfile = async () => {
     try {
-      const token = localStorage.getItem("bearer_token");
-      const response = await fetch('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetch('/api/auth/me');
 
       if (response.ok) {
         const data = await response.json();
@@ -329,12 +324,7 @@ export default function DashboardPage() {
 
   const fetchAllUsersWithRoles = async () => {
     try {
-      const token = localStorage.getItem("bearer_token");
-      const response = await fetch('/api/auth/users', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetch('/api/auth/users');
 
       if (response.ok) {
         const data = await response.json();
@@ -347,12 +337,7 @@ export default function DashboardPage() {
 
   const fetchAllUsers = async () => {
     try {
-      const token = localStorage.getItem("bearer_token");
-      const response = await fetch('/api/auth/users', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetch('/api/auth/users');
 
       if (response.ok) {
         const data = await response.json();
@@ -710,14 +695,25 @@ export default function DashboardPage() {
                       <Crown className="h-5 w-5 text-yellow-500" />
                       Administrator Panel
                     </CardTitle>
-                    <Button
-                      onClick={() => setUserManagementOpen(true)}
-                      size="sm"
-                      className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white border-0"
-                    >
-                      <Users className="h-4 w-4 mr-2" />
-                      Manage Users
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Link href="/users">
+                        <Button
+                          size="sm"
+                          className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white border-0"
+                        >
+                          <UserPlus className="h-4 w-4 mr-2" />
+                          Add User
+                        </Button>
+                      </Link>
+                      <Button
+                        onClick={() => setUserManagementOpen(true)}
+                        size="sm"
+                        className="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 text-white border-0"
+                      >
+                        <Users className="h-4 w-4 mr-2" />
+                        Manage Users
+                      </Button>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
