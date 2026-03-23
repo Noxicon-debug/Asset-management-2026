@@ -14,6 +14,7 @@ import {
   Settings,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/auth-client';
@@ -35,6 +36,7 @@ const items: SidebarItem[] = [
   { label: 'Projects', href: '/projects', protected: true, icon: FolderKanban },
   { label: 'Bookings', href: '/bookings', protected: true, icon: BookOpenCheck },
   { label: 'Payments', href: '/payments', protected: true, icon: CreditCard },
+  { label: 'Finance', href: '/finance', protected: true, icon: Wallet },
   { label: 'Customers', href: '/customers', protected: true, icon: Users },
   { label: 'Users', href: '/users', protected: true, icon: UserPlus },
   { label: 'Settings', href: '/settings', protected: true, icon: Settings },

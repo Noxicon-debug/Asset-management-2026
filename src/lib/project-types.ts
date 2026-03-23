@@ -11,6 +11,9 @@ export const PROJECT_SERVICE_TYPES = [
   'video_production',
   'photography',
   'event_coverage',
+  'branding',
+  'streaming',
+  'droning',
   'social_content',
 ] as const;
 
@@ -47,6 +50,25 @@ export type ProjectAssetType = (typeof PROJECT_ASSET_TYPES)[number];
 export type ProjectStorageMode = (typeof PROJECT_STORAGE_MODES)[number];
 export type ProjectDeliveryStatus = (typeof PROJECT_DELIVERY_STATUSES)[number];
 export type BookingExternalTargetProvider = (typeof PROJECT_TARGET_PROVIDERS)[number];
+
+export const PROJECT_SERVICE_LABELS: Record<ProjectServiceType, string> = {
+  video_production: 'Videography',
+  photography: 'Photography',
+  event_coverage: 'Events',
+  branding: 'Branding',
+  streaming: 'Streaming',
+  droning: 'Droning',
+  social_content: 'Social Content (Legacy)',
+};
+
+export const PROJECT_SERVICE_CREATE_OPTIONS: ProjectServiceType[] = [
+  'video_production',
+  'photography',
+  'event_coverage',
+  'branding',
+  'streaming',
+  'droning',
+];
 
 export type ProjectRecord = {
   id: number;
@@ -259,7 +281,7 @@ const baseTemplateTasks: TemplateTask[] = [
 export const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: 'video_production',
-    label: 'Video Production',
+    label: 'Videography',
     tasks: [
       ...baseTemplateTasks,
       {
@@ -267,8 +289,12 @@ export const SERVICE_TEMPLATES: ServiceTemplate[] = [
         title: 'Prepare storyboard, lighting plan, and call sheet',
       },
       {
+        stageKey: 'shoot_production',
+        title: 'Capture primary footage, B-roll, and clean audio coverage',
+      },
+      {
         stageKey: 'editing_post',
-        title: 'Produce final graded master and social cutdowns',
+        title: 'Produce graded master and social cutdowns',
       },
     ],
   },
@@ -279,7 +305,11 @@ export const SERVICE_TEMPLATES: ServiceTemplate[] = [
       ...baseTemplateTasks,
       {
         stageKey: 'pre_production',
-        title: 'Confirm shot list and styling references',
+        title: 'Confirm shot list, styling references, and gear setup',
+      },
+      {
+        stageKey: 'shoot_production',
+        title: 'Capture hero, detail, and candid sets',
       },
       {
         stageKey: 'editing_post',
@@ -289,22 +319,95 @@ export const SERVICE_TEMPLATES: ServiceTemplate[] = [
   },
   {
     key: 'event_coverage',
-    label: 'Event Coverage',
+    label: 'Events',
     tasks: [
       ...baseTemplateTasks,
       {
         stageKey: 'pre_production',
-        title: 'Map event run-sheet and capture priorities',
+        title: 'Map event run-sheet and key capture priorities',
       },
       {
         stageKey: 'shoot_production',
         title: 'Track key moments against event timeline',
       },
+      {
+        stageKey: 'editing_post',
+        title: 'Compile highlights and recap selects',
+      },
+    ],
+  },
+  {
+    key: 'branding',
+    label: 'Branding',
+    tasks: [
+      ...baseTemplateTasks,
+      {
+        stageKey: 'pre_production',
+        title: 'Run brand discovery and moodboard alignment',
+      },
+      {
+        stageKey: 'shoot_production',
+        title: 'Capture/collect brand assets and supporting visuals',
+      },
+      {
+        stageKey: 'editing_post',
+        title: 'Produce brand asset kit and guideline draft',
+      },
+      {
+        stageKey: 'final_delivery',
+        title: 'Deliver final guideline pack and source files',
+      },
+    ],
+  },
+  {
+    key: 'streaming',
+    label: 'Streaming',
+    tasks: [
+      ...baseTemplateTasks,
+      {
+        stageKey: 'pre_production',
+        title: 'Validate bandwidth, platform config, and backup connectivity',
+      },
+      {
+        stageKey: 'shoot_production',
+        title: 'Run encoder, audio routing, and live stream monitoring',
+      },
+      {
+        stageKey: 'ingest_backup',
+        title: 'Save and verify local recording backups',
+      },
+      {
+        stageKey: 'final_delivery',
+        title: 'Publish replay links and handoff stream report',
+      },
+    ],
+  },
+  {
+    key: 'droning',
+    label: 'Droning',
+    tasks: [
+      ...baseTemplateTasks,
+      {
+        stageKey: 'pre_production',
+        title: 'Complete flight permits, airspace, and safety checks',
+      },
+      {
+        stageKey: 'shoot_production',
+        title: 'Execute planned aerial flight paths with spotter checklist',
+      },
+      {
+        stageKey: 'ingest_backup',
+        title: 'Offload and back up flight media and telemetry logs',
+      },
+      {
+        stageKey: 'editing_post',
+        title: 'Stabilize and color-match aerial footage',
+      },
     ],
   },
   {
     key: 'social_content',
-    label: 'Social Content',
+    label: 'Social Content (Legacy)',
     tasks: [
       ...baseTemplateTasks,
       {
@@ -325,8 +428,11 @@ export const getServiceTemplate = (serviceType: ProjectServiceType): ServiceTemp
 export const inferServiceTypeFromNotes = (value: string | null | undefined): ProjectServiceType => {
   const raw = (value || '').toLowerCase();
   if (raw.includes('photo')) return 'photography';
+  if (raw.includes('drone') || raw.includes('aerial') || raw.includes('uav')) return 'droning';
+  if (raw.includes('stream') || raw.includes('livestream') || raw.includes('webcast'))
+    return 'streaming';
+  if (raw.includes('brand') || raw.includes('social')) return 'branding';
   if (raw.includes('event')) return 'event_coverage';
-  if (raw.includes('social')) return 'social_content';
   return 'video_production';
 };
 

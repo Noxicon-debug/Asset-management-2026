@@ -6,6 +6,7 @@ import { isValidInventoryItemType } from '@/lib/booking-types';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const VALID_ITEM_STATUSES = new Set(['available', 'maintenance', 'retired']);
+export const dynamic = 'force-dynamic';
 
 const normalizeText = (value: unknown, maxLength = 500) => {
   if (typeof value !== 'string') return null;

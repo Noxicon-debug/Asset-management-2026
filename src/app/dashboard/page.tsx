@@ -6,7 +6,7 @@ import { useSession, authClient } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes, FolderKanban } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes, FolderKanban, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -36,6 +36,8 @@ interface Stats {
   activeBookings: number;
   totalRevenue: number;
   pendingPayments: number;
+  totalExpenses: number;
+  netProfit: number;
   totalCustomers: number;
   stockOut: number;
   upcomingBookings: number;
@@ -126,6 +128,13 @@ interface UserWithRole {
   role: string;
 }
 
+const getBearerAuthHeader = (): Record<string, string> => {
+  if (typeof window === 'undefined') return {};
+  const raw = window.localStorage.getItem('bearer_token');
+  const token = typeof raw === 'string' ? raw.trim() : '';
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 export default function DashboardPage() {
   const { data: session, isPending, refetch } = useSession();
   const { settings } = useAppSettings();
@@ -137,6 +146,8 @@ export default function DashboardPage() {
     activeBookings: 0,
     totalRevenue: 0,
     pendingPayments: 0,
+    totalExpenses: 0,
+    netProfit: 0,
     totalCustomers: 0,
     stockOut: 0,
     upcomingBookings: 0,
@@ -179,11 +190,12 @@ export default function DashboardPage() {
       if (showLoading) {
         setLoading(true);
       }
-      const [itemsRes, bookingsRes, paymentsRes, customersRes] = await Promise.all([
+      const [itemsRes, bookingsRes, paymentsRes, customersRes, financeSummaryRes] = await Promise.all([
         fetch('/api/inventory', { cache: 'no-store' }),
         fetch('/api/bookings', { cache: 'no-store' }),
         fetch('/api/payments', { cache: 'no-store' }),
         fetch('/api/customers', { cache: 'no-store' }),
+        fetch('/api/finance/summary', { cache: 'no-store' }),
       ]);
 
       if (!itemsRes.ok || !bookingsRes.ok || !paymentsRes.ok || !customersRes.ok) {
@@ -223,14 +235,27 @@ export default function DashboardPage() {
         .slice(0, 5);
 
       setUpcomingEvents(upcoming);
-      
-      const totalRevenue = payments
+
+      const fallbackRevenue = payments
         .filter((p: any) => p.payment.status === 'paid')
         .reduce((sum: number, p: any) => sum + p.payment.amount, 0);
-      
-      const pendingPayments = payments
+
+      const fallbackPendingPayments = payments
         .filter((p: any) => p.payment.status === 'pending')
         .reduce((sum: number, p: any) => sum + p.payment.amount, 0);
+
+      let totalRevenue = fallbackRevenue;
+      let pendingPayments = fallbackPendingPayments;
+      let totalExpenses = 0;
+      let netProfit = fallbackRevenue;
+
+      if (financeSummaryRes.ok) {
+        const financeSummary = await financeSummaryRes.json();
+        totalRevenue = Number(financeSummary?.paidRevenueCents ?? fallbackRevenue);
+        pendingPayments = Number(financeSummary?.pendingRevenueCents ?? fallbackPendingPayments);
+        totalExpenses = Number(financeSummary?.totalExpenseCents ?? 0);
+        netProfit = Number(financeSummary?.netProfitCents ?? totalRevenue - totalExpenses);
+      }
 
       setStats({
         totalItems: totalItemsCount,
@@ -239,6 +264,8 @@ export default function DashboardPage() {
         activeBookings,
         totalRevenue,
         pendingPayments,
+        totalExpenses,
+        netProfit,
         totalCustomers: customers.length,
         stockOut,
         upcomingBookings: upcoming.length,
@@ -283,11 +310,8 @@ export default function DashboardPage() {
   const fetchTeams = async () => {
     try {
       setTeamsLoading(true);
-      const token = localStorage.getItem("bearer_token");
       const response = await fetch('/api/teams', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getBearerAuthHeader(),
       });
 
       if (!response.ok) {
@@ -352,11 +376,8 @@ export default function DashboardPage() {
   const fetchTeamMembers = async (teamId: number) => {
     try {
       setMembersLoading(true);
-      const token = localStorage.getItem("bearer_token");
       const response = await fetch(`/api/teams/${teamId}/members`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getBearerAuthHeader(),
       });
 
       if (!response.ok) {
@@ -376,12 +397,11 @@ export default function DashboardPage() {
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
       setUpdatingRole(userId);
-      const token = localStorage.getItem("bearer_token");
       const response = await fetch(`/api/auth/users/${userId}/role`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...getBearerAuthHeader(),
         },
         body: JSON.stringify({ role: newRole }),
       });
@@ -408,12 +428,11 @@ export default function DashboardPage() {
 
     try {
       setCreatingTeam(true);
-      const token = localStorage.getItem("bearer_token");
       const response = await fetch('/api/teams', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...getBearerAuthHeader(),
         },
         body: JSON.stringify({
           name: newTeamData.name,
@@ -446,7 +465,6 @@ export default function DashboardPage() {
 
     try {
       setAddingMember(true);
-      const token = localStorage.getItem("bearer_token");
       
       // Find user by email
       const user = allUsers.find(u => u.email.toLowerCase() === newMemberEmail.toLowerCase());
@@ -459,7 +477,7 @@ export default function DashboardPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...getBearerAuthHeader(),
         },
         body: JSON.stringify({
           userId: user.id,
@@ -494,12 +512,9 @@ export default function DashboardPage() {
     if (!selectedTeam) return;
 
     try {
-      const token = localStorage.getItem("bearer_token");
       const response = await fetch(`/api/teams/${selectedTeam.id}/members?userId=${userId}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getBearerAuthHeader(),
       });
 
       if (!response.ok) {
@@ -520,15 +535,7 @@ export default function DashboardPage() {
   };
 
   const handleSignOut = async () => {
-    const token = localStorage.getItem("bearer_token");
-
-    const { error } = await authClient.signOut({
-      fetchOptions: {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    });
+    const { error } = await authClient.signOut();
 
     if (error?.code) {
       toast.error('Failed to sign out');
@@ -665,6 +672,10 @@ export default function DashboardPage() {
                 </div>
                 <p className="text-xs text-white/60 mt-1">
                   ${(stats.pendingPayments / 100).toFixed(2)} pending
+                </p>
+                <p className="text-xs text-white/60 mt-1">
+                  ${(stats.totalExpenses / 100).toFixed(2)} expenses • $
+                  {(stats.netProfit / 100).toFixed(2)} net
                 </p>
               </CardContent>
             </Card>
@@ -892,7 +903,7 @@ export default function DashboardPage() {
           {/* Quick Actions */}
           <div className="mb-8">
             <h2 className="text-xl font-semibold mb-4 text-white">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-8 gap-4">
               <Link href="/fixed-assets">
                 <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
                   <CardContent className="pt-6">
@@ -960,6 +971,18 @@ export default function DashboardPage() {
                     <h3 className="font-semibold mb-2 text-white">Payments</h3>
                     <p className="text-sm text-white/70">
                       Generate invoices, track payments, view history
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/finance">
+                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
+                  <CardContent className="pt-6">
+                    <Wallet className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
+                    <h3 className="font-semibold mb-2 text-white">Finance</h3>
+                    <p className="text-sm text-white/70">
+                      Track profit/loss, expenses, and unified financial ledger
                     </p>
                   </CardContent>
                 </Card>

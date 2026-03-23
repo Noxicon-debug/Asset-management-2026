@@ -145,6 +145,7 @@ const statements = [
     "locale" text NOT NULL DEFAULT 'en-US',
     "timezone" text NOT NULL DEFAULT 'UTC',
     "date_format" text NOT NULL DEFAULT 'yyyy-MM-dd',
+    "finance_currency_code" text NOT NULL DEFAULT 'PGK',
     "enable_google_calendar" boolean NOT NULL DEFAULT false,
     "enable_microsoft_teams" boolean NOT NULL DEFAULT false,
     "booking_sync_interval_seconds" integer NOT NULL DEFAULT 60,
@@ -648,6 +649,10 @@ const statements = [
   `,
   `
   ALTER TABLE "app_settings"
+  ADD COLUMN IF NOT EXISTS "finance_currency_code" text NOT NULL DEFAULT 'PGK';
+  `,
+  `
+  ALTER TABLE "app_settings"
   ADD COLUMN IF NOT EXISTS "nas_root_path" text NOT NULL DEFAULT '/mnt/hybrid-nas/projects';
   `,
   `
@@ -1144,8 +1149,13 @@ const statements = [
     b."customer_id",
     CASE
       WHEN LOWER(COALESCE(b."notes", '')) LIKE '%photo%' THEN 'photography'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%drone%' THEN 'droning'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%aerial%' THEN 'droning'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%stream%' THEN 'streaming'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%webcast%' THEN 'streaming'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%brand%' THEN 'branding'
       WHEN LOWER(COALESCE(b."notes", '')) LIKE '%event%' THEN 'event_coverage'
-      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%social%' THEN 'social_content'
+      WHEN LOWER(COALESCE(b."notes", '')) LIKE '%social%' THEN 'branding'
       ELSE 'video_production'
     END AS "service_type",
     CONCAT(COALESCE(c."name", 'Customer'), ' Project #', b."id") AS "title",
@@ -1278,6 +1288,36 @@ const statements = [
   );
   `,
   `
+  CREATE TABLE IF NOT EXISTS "finance_expenses" (
+    "id" serial PRIMARY KEY,
+    "sync_uuid" text NOT NULL DEFAULT gen_random_uuid()::text UNIQUE,
+    "entry_date" timestamp NOT NULL,
+    "amount_cents" integer NOT NULL,
+    "category" text NOT NULL DEFAULT 'general',
+    "vendor" text,
+    "description" text,
+    "booking_id" integer REFERENCES "bookings"("id") ON DELETE SET NULL,
+    "project_id" integer REFERENCES "projects"("id") ON DELETE SET NULL,
+    "status" text NOT NULL DEFAULT 'posted',
+    "created_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "updated_by" text REFERENCES "user"("id") ON DELETE SET NULL,
+    "created_at" timestamp NOT NULL DEFAULT now(),
+    "updated_at" timestamp NOT NULL DEFAULT now()
+  );
+  `,
+  `
+  CREATE INDEX IF NOT EXISTS "finance_expenses_entry_date_idx"
+  ON "finance_expenses" ("entry_date");
+  `,
+  `
+  CREATE INDEX IF NOT EXISTS "finance_expenses_booking_idx"
+  ON "finance_expenses" ("booking_id");
+  `,
+  `
+  CREATE INDEX IF NOT EXISTS "finance_expenses_project_idx"
+  ON "finance_expenses" ("project_id");
+  `,
+  `
   UPDATE "payments"
   SET "invoice_number" = CONCAT(
     'INV-',
@@ -1322,6 +1362,23 @@ const statements = [
   `
   CREATE UNIQUE INDEX IF NOT EXISTS "payments_sync_uuid_unique"
   ON "payments" ("sync_uuid");
+  `,
+  `
+  ALTER TABLE "finance_expenses"
+  ADD COLUMN IF NOT EXISTS "sync_uuid" text;
+  `,
+  `
+  UPDATE "finance_expenses" SET "sync_uuid" = gen_random_uuid()::text WHERE "sync_uuid" IS NULL;
+  `,
+  `
+  ALTER TABLE "finance_expenses" ALTER COLUMN "sync_uuid" SET DEFAULT gen_random_uuid()::text;
+  `,
+  `
+  ALTER TABLE "finance_expenses" ALTER COLUMN "sync_uuid" SET NOT NULL;
+  `,
+  `
+  CREATE UNIQUE INDEX IF NOT EXISTS "finance_expenses_sync_uuid_unique"
+  ON "finance_expenses" ("sync_uuid");
   `,
   `
   ALTER TABLE "teams"
@@ -1598,6 +1655,18 @@ const statements = [
   DROP TRIGGER IF EXISTS hybrid_sync_payments_delete ON "payments";
   CREATE TRIGGER hybrid_sync_payments_delete
   AFTER DELETE ON "payments"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_finance_expenses_change ON "finance_expenses";
+  CREATE TRIGGER hybrid_sync_finance_expenses_change
+  AFTER INSERT OR UPDATE ON "finance_expenses"
+  FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_change();
+  `,
+  `
+  DROP TRIGGER IF EXISTS hybrid_sync_finance_expenses_delete ON "finance_expenses";
+  CREATE TRIGGER hybrid_sync_finance_expenses_delete
+  AFTER DELETE ON "finance_expenses"
   FOR EACH ROW EXECUTE FUNCTION hybrid_sync_capture_delete();
   `,
   `

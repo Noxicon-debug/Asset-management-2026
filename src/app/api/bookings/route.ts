@@ -23,6 +23,7 @@ import { ensureProjectForBooking } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const SETTINGS_ID = 1;
+export const dynamic = 'force-dynamic';
 
 const getProviderSettings = async () => {
   const [settings] = await db

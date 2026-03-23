@@ -6,7 +6,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Cross-Origin-Opener-Policy": "same-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  // Barcode scanning requires camera access on same-origin app pages.
+  "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
 };
 
 const applySecurityHeaders = (response: NextResponse) => {
@@ -46,6 +47,7 @@ export const config = {
     "/projects/:path*",
     "/bookings/:path*",
     "/payments/:path*",
+    "/finance/:path*",
     "/customers/:path*",
     "/users/:path*",
     "/settings/:path*",

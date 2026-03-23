@@ -7,6 +7,7 @@ import {
   bookingParticipants,
   bookings,
   customers,
+  financeExpenses,
   inventoryItems,
   packageItems,
   packages,
@@ -192,6 +193,7 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
     externalRows,
     packageComponentRows,
     projectRows,
+    financeRows,
   ] =
     await Promise.all([
       db.select().from(bookingParticipants).where(inArray(bookingParticipants.bookingId, ids)),
@@ -228,6 +230,15 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
         })
         .from(projects)
         .where(inArray(projects.bookingId, ids)),
+      db
+        .select({
+          bookingId: financeExpenses.bookingId,
+          expenseCount: sql<number>`count(*)`,
+          totalExpenseCents: sql<number>`coalesce(sum(case when lower(${financeExpenses.status}) <> 'cancelled' then ${financeExpenses.amountCents} else 0 end), 0)`,
+        })
+        .from(financeExpenses)
+        .where(inArray(financeExpenses.bookingId, ids))
+        .groupBy(financeExpenses.bookingId),
     ]);
 
   const packageComponentsByPackageId = new Map<
@@ -255,6 +266,7 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
       .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
     const externalLinks = externalRows.filter((entry) => entry.bookingId === row.booking.id);
     const project = projectRows.find((entry) => entry.bookingId === row.booking.id) || null;
+    const finance = financeRows.find((entry) => entry.bookingId === row.booking.id) || null;
 
     return {
       booking: row.booking,
@@ -262,6 +274,10 @@ export const hydrateBookings = async (bookingIds?: number[]) => {
       item: row.item,
       package: row.package,
       project,
+      finance: {
+        expenseCount: Number(finance?.expenseCount || 0),
+        totalExpenseCents: Number(finance?.totalExpenseCents || 0),
+      },
       target:
         row.booking.targetType === 'package'
           ? {

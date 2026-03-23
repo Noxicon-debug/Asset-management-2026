@@ -13,6 +13,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import {
+  PROJECT_SERVICE_CREATE_OPTIONS,
+  PROJECT_SERVICE_LABELS,
+  type ProjectServiceType,
+} from '@/lib/project-types';
 import {
   Dialog,
   DialogContent,
@@ -23,11 +29,6 @@ import {
 
 type ProjectStatus = 'yet_to_start' | 'pending' | 'completed' | 'cancelled';
 type StageState = 'pending' | 'in_progress' | 'done' | 'skipped';
-type ProjectServiceType =
-  | 'video_production'
-  | 'photography'
-  | 'event_coverage'
-  | 'social_content';
 
 type ProjectListEntry = {
   project: {
@@ -61,6 +62,10 @@ type ProjectListEntry = {
       storageMode: string;
     } | null;
     primaryNasPath: string | null;
+  };
+  finance: {
+    expenseCount: number;
+    totalExpenseCents: number;
   };
 };
 
@@ -123,6 +128,10 @@ type ProjectDetail = {
     message: string;
     createdAt: string;
   }>;
+  finance: {
+    expenseCount: number;
+    totalExpenseCents: number;
+  };
 };
 
 type AssetRecord = {
@@ -160,12 +169,7 @@ const statusBadgeClass: Record<ProjectStatus, string> = {
   cancelled: 'bg-rose-700 text-white',
 };
 
-const serviceLabel: Record<ProjectServiceType, string> = {
-  video_production: 'Video Production',
-  photography: 'Photography',
-  event_coverage: 'Event Coverage',
-  social_content: 'Social Content',
-};
+const serviceLabel = PROJECT_SERVICE_LABELS;
 
 export default function ProjectsPage() {
   const { data: session, isPending } = useSession();
@@ -540,6 +544,14 @@ export default function ProjectsPage() {
     };
   }, [projectRows]);
 
+  const progress = useMemo(() => {
+    const tasks = detail?.tasks || [];
+    const totalRequired = tasks.filter((task) => task.isRequired).length;
+    const doneRequired = tasks.filter((task) => task.isRequired && task.isDone).length;
+    const percent = totalRequired === 0 ? 0 : Math.round((doneRequired / totalRequired) * 100);
+    return { totalRequired, doneRequired, percent };
+  }, [detail]);
+
   const toNasFileUrl = (relativePath: string | null) => {
     if (!relativePath) return null;
     const root = (settings.nasRootPath || '').replace(/\/+$/, '');
@@ -648,9 +660,9 @@ export default function ProjectsPage() {
                       }))
                     }
                   >
-                    {Object.entries(serviceLabel).map(([value, label]) => (
+                    {PROJECT_SERVICE_CREATE_OPTIONS.map((value) => (
                       <option key={value} value={value}>
-                        {label}
+                        {serviceLabel[value]}
                       </option>
                     ))}
                   </select>
@@ -729,7 +741,8 @@ export default function ProjectsPage() {
                         </div>
                         <p className="text-sm text-white truncate">{entry.project.title}</p>
                         <p className="text-xs text-white/60 truncate">
-                          {entry.customer?.name || 'Unknown customer'} • {entry.gallery.assetCount} assets
+                          {entry.customer?.name || 'Unknown customer'} • {entry.gallery.assetCount} assets •{' '}
+                          {settings.financeCurrencyCode} {(entry.finance.totalExpenseCents / 100).toFixed(2)} expenses
                         </p>
                         <div className="flex items-center gap-2">
                           <Button
@@ -798,6 +811,10 @@ export default function ProjectsPage() {
                     <p className="text-xs text-white/65 mt-1">
                       {entry.customer?.name || 'Unknown customer'} • {serviceLabel[entry.project.serviceType]}
                     </p>
+                    <p className="text-xs text-white/55 mt-1">
+                      Expenses: {settings.financeCurrencyCode}{' '}
+                      {(entry.finance.totalExpenseCents / 100).toFixed(2)} ({entry.finance.expenseCount})
+                    </p>
                   </button>
                 ))
               )}
@@ -835,10 +852,23 @@ export default function ProjectsPage() {
                       <p><span className="text-white/60">Booking:</span> #{detail.project.bookingId}</p>
                       <p><span className="text-white/60">Booking Status:</span> {detail.booking?.status || 'N/A'}</p>
                       <p><span className="text-white/60">Due:</span> {detail.project.dueDate ? new Date(detail.project.dueDate).toLocaleString() : 'N/A'}</p>
+                      <p>
+                        <span className="text-white/60">Expenses:</span> {settings.financeCurrencyCode}{' '}
+                        {(detail.finance.totalExpenseCents / 100).toFixed(2)} ({detail.finance.expenseCount})
+                      </p>
                     </div>
                     {detail.project.description ? (
                       <p className="text-white/75 md:col-span-2">{detail.project.description}</p>
                     ) : null}
+                    <div className="md:col-span-2 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-white/70">
+                        <span>Required Task Completion</span>
+                        <span>
+                          {progress.doneRequired}/{progress.totalRequired} ({progress.percent}%)
+                        </span>
+                      </div>
+                      <Progress value={progress.percent} className="h-2 bg-white/20" />
+                    </div>
                     <div className="md:col-span-2">
                       <Link href="/bookings" className="text-sm underline text-white/80 hover:text-white">
                         Open Booking Operations

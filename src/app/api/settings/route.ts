@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { appSettings } from '@/db/schema';
 import {
   AppSettings,
+  DEFAULT_APP_SETTINGS,
   normalizeAppSettings,
   toAdminSettingsResponse,
   toPublicSettingsResponse,
@@ -12,6 +13,7 @@ import {
 import { requireAdminUser } from '@/lib/route-auth';
 
 const SETTINGS_ID = 1;
+export const dynamic = 'force-dynamic';
 
 const ensureSettingsRow = async () => {
   await db
@@ -39,10 +41,12 @@ export async function GET() {
     return NextResponse.json(toPublicSettingsResponse(settings), { status: 200 });
   } catch (error) {
     console.error('GET /api/settings error:', error);
-    return NextResponse.json(
-      { error: 'Failed to load settings' },
-      { status: 500 }
-    );
+    return NextResponse.json(toPublicSettingsResponse(DEFAULT_APP_SETTINGS), {
+      status: 200,
+      headers: {
+        'x-settings-fallback': 'default',
+      },
+    });
   }
 }
 

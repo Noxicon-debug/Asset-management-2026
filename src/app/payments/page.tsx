@@ -336,6 +336,11 @@ export default function PaymentsPage() {
                 Track payments and manage invoices
               </p>
             </div>
+            <Link href="/finance">
+              <Button variant="outline" className="border-white/20 text-white hover:bg-white/10">
+                Open Finance
+              </Button>
+            </Link>
             <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
               <DialogTrigger asChild>
                 <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">

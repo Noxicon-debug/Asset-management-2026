@@ -440,6 +440,24 @@ export const payments = pgTable('payments', {
   updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
+// Finance expenses table
+export const financeExpenses = pgTable('finance_expenses', {
+  id: serial('id').primaryKey(),
+  syncUuid: text('sync_uuid').notNull().unique().default(sql`gen_random_uuid()::text`),
+  entryDate: timestamp('entry_date', { withTimezone: false }).notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  category: text('category').notNull().default('general'),
+  vendor: text('vendor'),
+  description: text('description'),
+  bookingId: integer('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('posted'), // draft | posted | cancelled
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
 // Teams table
 export const teams = pgTable('teams', {
   id: serial('id').primaryKey(),
@@ -487,6 +505,7 @@ export const appSettings = pgTable('app_settings', {
   locale: text('locale').notNull().default('en-US'),
   timezone: text('timezone').notNull().default('UTC'),
   dateFormat: text('date_format').notNull().default('yyyy-MM-dd'),
+  financeCurrencyCode: text('finance_currency_code').notNull().default('PGK'),
   enableGoogleCalendar: boolean('enable_google_calendar').notNull().default(false),
   enableMicrosoftTeams: boolean('enable_microsoft_teams').notNull().default(false),
   bookingSyncIntervalSeconds: integer('booking_sync_interval_seconds')

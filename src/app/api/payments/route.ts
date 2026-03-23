@@ -5,6 +5,8 @@ import { payments, bookings, customers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { requireAuthUser } from '@/lib/route-auth';
 
+export const dynamic = 'force-dynamic';
+
 // GET all payments
 export async function GET(request: NextRequest) {
   try {

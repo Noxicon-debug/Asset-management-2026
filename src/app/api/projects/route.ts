@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { bookings, customers, projectAssets, projects } from '@/db/schema';
+import { bookings, customers, financeExpenses, projectAssets, projects } from '@/db/schema';
 import {
   ProjectServiceType,
   isProjectServiceType,
@@ -13,6 +13,8 @@ import {
   updateProjectStatusDirect,
 } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const authCheck = await requireAuthUser(request);
@@ -72,10 +74,10 @@ export async function GET(request: NextRequest) {
             .orderBy(desc(projects.updatedAt));
 
     const projectIds = rows.map((row) => row.project.id);
-    const assetRows =
+    const [assetRows, financeRows] = await Promise.all([
       projectIds.length === 0
-        ? []
-        : await db
+        ? Promise.resolve([])
+        : db
             .select({
               id: projectAssets.id,
               projectId: projectAssets.projectId,
@@ -87,7 +89,19 @@ export async function GET(request: NextRequest) {
             })
             .from(projectAssets)
             .where(inArray(projectAssets.projectId, projectIds))
-            .orderBy(desc(projectAssets.createdAt));
+            .orderBy(desc(projectAssets.createdAt)),
+      projectIds.length === 0
+        ? Promise.resolve([])
+        : db
+            .select({
+              projectId: financeExpenses.projectId,
+              expenseCount: sql<number>`count(*)`,
+              totalExpenseCents: sql<number>`coalesce(sum(case when lower(${financeExpenses.status}) <> 'cancelled' then ${financeExpenses.amountCents} else 0 end), 0)`,
+            })
+            .from(financeExpenses)
+            .where(inArray(financeExpenses.projectId, projectIds))
+            .groupBy(financeExpenses.projectId),
+    ]);
 
     const looksLikeImage = (asset: { fileName: string; mimeType: string | null }) => {
       if (asset.mimeType?.startsWith('image/')) return true;
@@ -111,6 +125,7 @@ export async function GET(request: NextRequest) {
 
     const payload = rows.map((row) => {
       const projectAssetsForRow = assetMap.get(row.project.id) || [];
+      const finance = financeRows.find((entry) => entry.projectId === row.project.id) || null;
       const previewAsset =
         projectAssetsForRow.find((asset) => looksLikeImage(asset)) ||
         projectAssetsForRow[0] ||
@@ -130,6 +145,10 @@ export async function GET(request: NextRequest) {
               }
             : null,
           primaryNasPath: previewAsset?.nasRelativePath || null,
+        },
+        finance: {
+          expenseCount: Number(finance?.expenseCount || 0),
+          totalExpenseCents: Number(finance?.totalExpenseCents || 0),
         },
       };
     });

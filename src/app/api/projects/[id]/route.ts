@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { projects } from '@/db/schema';
 import {
+  ensureProjectWorkflowSeeded,
   hydrateProject,
   updateProjectStatusDirect,
 } from '@/lib/projects';
@@ -27,6 +28,16 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid project id' }, { status: 400 });
     }
 
+    const [existing] = await db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+    if (!existing) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+
+    await ensureProjectWorkflowSeeded(projectId, authCheck.currentUser.id);
     const payload = await hydrateProject(projectId);
     if (!payload) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
@@ -107,6 +118,7 @@ export async function PUT(
       });
     }
 
+    await ensureProjectWorkflowSeeded(projectId, authCheck.currentUser.id);
     const payload = await hydrateProject(projectId);
     return NextResponse.json(payload);
   } catch (error) {

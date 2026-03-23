@@ -2,12 +2,17 @@
 import { createAuthClient } from "better-auth/react"
 import { useEffect, useState } from "react"
 
+const getStoredBearerToken = () => {
+  if (typeof window === "undefined") return null;
+  const rawToken = localStorage.getItem("bearer_token");
+  if (!rawToken) return null;
+  const token = rawToken.trim();
+  return token.length > 0 ? token : null;
+};
+
 export const authClient = createAuthClient({
    baseURL: typeof window !== 'undefined' ? window.location.origin : process.env.NEXT_PUBLIC_SITE_URL,
   fetchOptions: {
-      headers: {
-        Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem("bearer_token") : ""}`,
-      },
       onSuccess: (ctx) => {
           const authToken = ctx.response.headers.get("set-auth-token")
           if (authToken) {
@@ -35,13 +40,16 @@ export function useSession(): SessionData {
 
    const fetchSession = async () => {
       try {
+         const token = getStoredBearerToken();
          const res = await authClient.getSession({
-            fetchOptions: {
-               auth: {
-                  type: "Bearer",
-                  token: typeof window !== 'undefined' ? localStorage.getItem("bearer_token") || "" : "",
-               },
-            },
+            fetchOptions: token
+              ? {
+                  auth: {
+                    type: "Bearer",
+                    token,
+                  },
+                }
+              : undefined,
          });
          setSession(res.data);
          setError(null);

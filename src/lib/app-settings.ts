@@ -32,6 +32,7 @@ export type AppSettings = {
   locale: string;
   timezone: string;
   dateFormat: string;
+  financeCurrencyCode: string;
   enableGoogleCalendar: boolean;
   enableMicrosoftTeams: boolean;
   bookingSyncIntervalSeconds: number;
@@ -95,6 +96,7 @@ export type AppSettingsPublicResponse = Pick<
   | 'locale'
   | 'timezone'
   | 'dateFormat'
+  | 'financeCurrencyCode'
   | 'enableGoogleCalendar'
   | 'enableMicrosoftTeams'
   | 'bookingSyncIntervalSeconds'
@@ -131,6 +133,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   locale: 'en-US',
   timezone: 'UTC',
   dateFormat: 'yyyy-MM-dd',
+  financeCurrencyCode: 'PGK',
   enableGoogleCalendar: false,
   enableMicrosoftTeams: false,
   bookingSyncIntervalSeconds: 60,
@@ -176,6 +179,7 @@ export type AppSettingsRow = typeof appSettings.$inferSelect;
 
 const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
 const NODE_ID_REGEX = /^[a-zA-Z0-9_.:-]{2,80}$/;
+const CURRENCY_CODE_REGEX = /^[A-Z]{3}$/;
 
 const toNullableText = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
@@ -256,6 +260,12 @@ const sanitizeCmsEndpoint = (value: unknown, fallback: string): string => {
   return trimmed.slice(0, 200);
 };
 
+const sanitizeCurrencyCode = (value: unknown, fallback: string): string => {
+  if (typeof value !== 'string') return fallback;
+  const normalized = value.trim().toUpperCase();
+  return CURRENCY_CODE_REGEX.test(normalized) ? normalized : fallback;
+};
+
 export const normalizeAppSettings = (
   row?: Partial<AppSettingsRow> | null
 ): AppSettings => ({
@@ -295,6 +305,10 @@ export const normalizeAppSettings = (
   locale: sanitizeText(row?.locale, DEFAULT_APP_SETTINGS.locale, 20),
   timezone: sanitizeText(row?.timezone, DEFAULT_APP_SETTINGS.timezone, 60),
   dateFormat: sanitizeText(row?.dateFormat, DEFAULT_APP_SETTINGS.dateFormat, 40),
+  financeCurrencyCode: sanitizeCurrencyCode(
+    row?.financeCurrencyCode,
+    DEFAULT_APP_SETTINGS.financeCurrencyCode
+  ),
   enableGoogleCalendar:
     typeof row?.enableGoogleCalendar === 'boolean'
       ? row.enableGoogleCalendar
@@ -559,6 +573,14 @@ export const validateSettingsUpdate = (
   }
   if ('dateFormat' in raw) {
     data.dateFormat = sanitizeText(raw.dateFormat, DEFAULT_APP_SETTINGS.dateFormat, 40);
+  }
+  if ('financeCurrencyCode' in raw) {
+    const value = sanitizeCurrencyCode(raw.financeCurrencyCode, '');
+    if (!value) {
+      errors.push('financeCurrencyCode must be a valid ISO 4217 code (e.g. PGK)');
+    } else {
+      data.financeCurrencyCode = value;
+    }
   }
 
   if ('enableGoogleCalendar' in raw) {
@@ -836,6 +858,7 @@ export const toPublicSettingsResponse = (
   locale: settings.locale,
   timezone: settings.timezone,
   dateFormat: settings.dateFormat,
+  financeCurrencyCode: settings.financeCurrencyCode,
   enableGoogleCalendar: settings.enableGoogleCalendar,
   enableMicrosoftTeams: settings.enableMicrosoftTeams,
   bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,

@@ -4,6 +4,7 @@ import {
   appSettings,
   bookings,
   customers,
+  financeExpenses,
   projectActivity,
   projectDeliveries,
   projectStageProgress,
@@ -638,7 +639,7 @@ export const hydrateProject = async (projectId: number) => {
     .where(eq(bookings.id, project.bookingId))
     .limit(1);
 
-  const [stages, tasks, deliveries, activity] = await Promise.all([
+  const [stages, tasks, deliveries, activity, financeSummary] = await Promise.all([
     db
       .select()
       .from(projectStageProgress)
@@ -659,6 +660,14 @@ export const hydrateProject = async (projectId: number) => {
       .from(projectActivity)
       .where(eq(projectActivity.projectId, projectId))
       .orderBy(sql`${projectActivity.createdAt} desc`),
+    db
+      .select({
+        expenseCount: sql<number>`count(*)`,
+        totalExpenseCents: sql<number>`coalesce(sum(case when lower(${financeExpenses.status}) <> 'cancelled' then ${financeExpenses.amountCents} else 0 end), 0)`,
+      })
+      .from(financeExpenses)
+      .where(eq(financeExpenses.projectId, projectId))
+      .then((rows) => rows[0] || { expenseCount: 0, totalExpenseCents: 0 }),
   ]);
 
   return {
@@ -669,6 +678,10 @@ export const hydrateProject = async (projectId: number) => {
     tasks,
     deliveries,
     activity,
+    finance: {
+      expenseCount: Number(financeSummary?.expenseCount || 0),
+      totalExpenseCents: Number(financeSummary?.totalExpenseCents || 0),
+    },
   };
 };
 

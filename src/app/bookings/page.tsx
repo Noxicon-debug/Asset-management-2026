@@ -57,6 +57,10 @@ type BookingRecord = {
     status: string;
     currentStage: string;
   } | null;
+  finance: {
+    expenseCount: number;
+    totalExpenseCents: number;
+  };
   customer: {
     id: number;
     name: string;
@@ -954,6 +958,10 @@ export default function BookingOperationsPage() {
                             Project: {entry.project.projectCode}
                           </p>
                         ) : null}
+                        <p className="text-xs text-white/60 mt-1">
+                          Expenses: {settings.financeCurrencyCode}{' '}
+                          {(entry.finance.totalExpenseCents / 100).toFixed(2)} ({entry.finance.expenseCount})
+                        </p>
                         <p className="text-xs text-white/50 mt-1">
                           {new Date(entry.booking.startDate).toLocaleString()}
                         </p>
@@ -1011,6 +1019,14 @@ export default function BookingOperationsPage() {
                         <div>
                           <p className="text-white/60">End</p>
                           <p className="text-white">{new Date(selectedBooking.booking.endDate).toLocaleString()}</p>
+                        </div>
+                        <div>
+                          <p className="text-white/60">Linked Expenses</p>
+                          <p className="text-white">
+                            {settings.financeCurrencyCode}{' '}
+                            {(selectedBooking.finance.totalExpenseCents / 100).toFixed(2)} (
+                            {selectedBooking.finance.expenseCount})
+                          </p>
                         </div>
                       </div>
                       {selectedBooking.booking.notes ? (

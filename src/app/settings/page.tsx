@@ -29,6 +29,7 @@ type EditableSettingsForm = {
   locale: string;
   timezone: string;
   dateFormat: string;
+  financeCurrencyCode: string;
   enableGoogleCalendar: boolean;
   enableMicrosoftTeams: boolean;
   bookingSyncIntervalSeconds: number;
@@ -143,6 +144,7 @@ export default function SettingsPage() {
     locale: settings.locale,
     timezone: settings.timezone,
     dateFormat: settings.dateFormat,
+    financeCurrencyCode: settings.financeCurrencyCode,
     enableGoogleCalendar: settings.enableGoogleCalendar,
     enableMicrosoftTeams: settings.enableMicrosoftTeams,
     bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
@@ -199,6 +201,7 @@ export default function SettingsPage() {
       locale: settings.locale,
       timezone: settings.timezone,
       dateFormat: settings.dateFormat,
+      financeCurrencyCode: settings.financeCurrencyCode,
       enableGoogleCalendar: settings.enableGoogleCalendar,
       enableMicrosoftTeams: settings.enableMicrosoftTeams,
       bookingSyncIntervalSeconds: settings.bookingSyncIntervalSeconds,
@@ -272,11 +275,10 @@ export default function SettingsPage() {
       }
 
       try {
-        const token = localStorage.getItem('bearer_token');
+        const rawToken = localStorage.getItem('bearer_token');
+        const token = typeof rawToken === 'string' ? rawToken.trim() : '';
         const response = await fetch('/api/auth/me', {
-          headers: {
-            Authorization: `Bearer ${token || ''}`,
-          },
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
         if (!response.ok) throw new Error('Failed to read user profile');
         const userData = await response.json();
@@ -428,6 +430,7 @@ export default function SettingsPage() {
       form.locale !== settings.locale ||
       form.timezone !== settings.timezone ||
       form.dateFormat !== settings.dateFormat ||
+      form.financeCurrencyCode !== settings.financeCurrencyCode ||
       form.enableGoogleCalendar !== settings.enableGoogleCalendar ||
       form.enableMicrosoftTeams !== settings.enableMicrosoftTeams ||
       form.bookingSyncIntervalSeconds !== settings.bookingSyncIntervalSeconds ||
@@ -485,6 +488,7 @@ export default function SettingsPage() {
       locale: form.locale,
       timezone: form.timezone,
       dateFormat: form.dateFormat,
+      financeCurrencyCode: form.financeCurrencyCode,
       enableGoogleCalendar: form.enableGoogleCalendar,
       enableMicrosoftTeams: form.enableMicrosoftTeams,
       bookingSyncIntervalSeconds: form.bookingSyncIntervalSeconds,
@@ -1099,7 +1103,7 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle>Localization</CardTitle>
           </CardHeader>
-          <CardContent className="grid md:grid-cols-3 gap-4">
+          <CardContent className="grid md:grid-cols-4 gap-4">
             <div className="grid gap-2">
               <Label htmlFor="locale">Locale</Label>
               <Input
@@ -1128,6 +1132,19 @@ export default function SettingsPage() {
                 onChange={(event) => setField('dateFormat', event.target.value)}
                 disabled={!canEdit}
                 placeholder="yyyy-MM-dd"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="finance-currency">Finance Currency</Label>
+              <Input
+                id="finance-currency"
+                value={form.financeCurrencyCode}
+                onChange={(event) =>
+                  setField('financeCurrencyCode', event.target.value.toUpperCase())
+                }
+                disabled={!canEdit}
+                placeholder="PGK"
+                maxLength={3}
               />
             </div>
           </CardContent>

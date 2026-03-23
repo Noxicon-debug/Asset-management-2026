@@ -32,6 +32,7 @@ export const HYBRID_REPLICATED_ENTITIES = [
   'booking_external_links',
   'booking_activity',
   'payments',
+  'finance_expenses',
   'teams',
   'team_members',
   'projects',
