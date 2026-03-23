@@ -6,7 +6,7 @@ import { useSession, authClient } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes, FolderKanban, Wallet } from 'lucide-react';
+import { Package, CalendarDays, Users, LogOut, TrendingUp, AlertCircle, UsersRound, Plus, UserPlus, X, TrendingDown, Clock, CheckCircle2, Shield, Crown, PackageSearch, Boxes, FolderKanban, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import {
@@ -903,7 +903,7 @@ export default function DashboardPage() {
           {/* Quick Actions */}
           <div className="mb-8">
             <h2 className="text-xl font-semibold mb-4 text-white">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-8 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-4">
               <Link href="/fixed-assets">
                 <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
                   <CardContent className="pt-6">
@@ -964,25 +964,13 @@ export default function DashboardPage() {
                 </Card>
               </Link>
 
-              <Link href="/payments">
-                <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
-                  <CardContent className="pt-6">
-                    <DollarSign className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
-                    <h3 className="font-semibold mb-2 text-white">Payments</h3>
-                    <p className="text-sm text-white/70">
-                      Generate invoices, track payments, view history
-                    </p>
-                  </CardContent>
-                </Card>
-              </Link>
-
               <Link href="/finance">
                 <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full bg-black/40 backdrop-blur-md border-white/10 hover:border-[var(--ms5-green)]/50">
                   <CardContent className="pt-6">
                     <Wallet className="h-8 w-8 mb-3 text-[var(--ms5-green)]" />
                     <h3 className="font-semibold mb-2 text-white">Finance</h3>
                     <p className="text-sm text-white/70">
-                      Track profit/loss, expenses, and unified financial ledger
+                      Manage invoices, payments, expenses, and financial analytics
                     </p>
                   </CardContent>
                 </Card>
