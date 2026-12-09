@@ -133,8 +133,8 @@ Microsoft:
 
 Important: there is no built-in default admin account.
 
-1. Open `/login`.
-2. Register your first user.
+1. For initial setup, set `APP_ALLOW_SELF_REGISTRATION=true`, restart the web app, and open `/login` from a restricted network.
+2. Register your first user. Restore `APP_ALLOW_SELF_REGISTRATION=false` and restart the web app to close public registration.
 3. Promote that user to admin role:
 
 ```bash

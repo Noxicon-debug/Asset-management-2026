@@ -1,25 +1,14 @@
-import { readFile } from 'fs/promises';
-import path from 'path';
+import { open } from 'fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { projectAssets } from '@/db/schema';
-import { resolveWithinNasRoot } from '@/lib/nas-storage';
+import { resolveExistingNasPath } from '@/lib/nas-storage';
+import { detectImageMimeFromBuffer } from '@/lib/image-upload';
 import { getProjectSettings } from '@/lib/projects';
 import { requireAuthUser } from '@/lib/route-auth';
 
 const MAX_PREVIEW_BYTES = 20 * 1024 * 1024;
-
-const inferContentType = (fileName: string) => {
-  const ext = path.extname(fileName).toLowerCase();
-  if (ext === '.png') return 'image/png';
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-  if (ext === '.webp') return 'image/webp';
-  if (ext === '.gif') return 'image/gif';
-  if (ext === '.svg') return 'image/svg+xml';
-  if (ext === '.bmp') return 'image/bmp';
-  return 'application/octet-stream';
-};
 
 export const runtime = 'nodejs';
 
@@ -40,9 +29,6 @@ export async function GET(
     const [asset] = await db
       .select({
         id: projectAssets.id,
-        fileName: projectAssets.fileName,
-        mimeType: projectAssets.mimeType,
-        sizeBytes: projectAssets.sizeBytes,
         nasRelativePath: projectAssets.nasRelativePath,
       })
       .from(projectAssets)
@@ -53,26 +39,32 @@ export async function GET(
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
 
-    const mimeType = asset.mimeType || inferContentType(asset.fileName);
-    if (!mimeType.startsWith('image/')) {
-      return NextResponse.json({ error: 'Asset is not previewable as image' }, { status: 400 });
-    }
-
-    if (asset.sizeBytes && asset.sizeBytes > MAX_PREVIEW_BYTES) {
-      return NextResponse.json({ error: 'Asset is too large for preview' }, { status: 400 });
-    }
-
     const settings = await getProjectSettings();
-    const { absolutePath } = resolveWithinNasRoot(settings.nasRootPath, asset.nasRelativePath);
-    const file = await readFile(absolutePath);
-
-    return new NextResponse(file, {
-      status: 200,
-      headers: {
-        'Content-Type': mimeType,
-        'Cache-Control': 'private, max-age=60',
-      },
-    });
+    const { absolutePath } = await resolveExistingNasPath(settings.nasRootPath, asset.nasRelativePath);
+    const file = await open(absolutePath, 'r');
+    try {
+      const stats = await file.stat();
+      if (!stats.isFile() || stats.size > MAX_PREVIEW_BYTES) {
+        return NextResponse.json({ error: 'Asset cannot be previewed' }, { status: 400 });
+      }
+      const buffer = Buffer.alloc(stats.size);
+      const { bytesRead } = await file.read(buffer, 0, stats.size, 0);
+      const contents = buffer.subarray(0, bytesRead);
+      const mimeType = detectImageMimeFromBuffer(contents);
+      if (!mimeType) {
+        return NextResponse.json({ error: 'Asset is not a supported raster image' }, { status: 415 });
+      }
+      return new NextResponse(contents, {
+        headers: {
+          'Content-Type': mimeType,
+          'Content-Security-Policy': "sandbox; default-src 'none'",
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    } finally {
+      await file.close();
+    }
   } catch (error) {
     return NextResponse.json(
       { error: 'Failed to preview asset' },

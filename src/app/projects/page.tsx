@@ -163,7 +163,7 @@ const statusLabel: Record<ProjectStatus, string> = {
 };
 
 const statusBadgeClass: Record<ProjectStatus, string> = {
-  yet_to_start: 'bg-slate-700 text-white',
+  yet_to_start: 'bg-slate-700 text-foreground',
   pending: 'bg-blue-600 text-white',
   completed: 'bg-emerald-600 text-white',
   cancelled: 'bg-rose-700 text-white',
@@ -566,12 +566,12 @@ export default function ProjectsPage() {
         className="min-h-screen flex items-center justify-center"
         style={{
           background:
-            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+            'var(--workspace-background)',
         }}
       >
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto" />
-          <p className="mt-3 text-white/80">Loading projects...</p>
+          <p className="mt-3 text-muted-foreground">Loading projects...</p>
         </div>
       </div>
     );
@@ -584,7 +584,7 @@ export default function ProjectsPage() {
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -602,25 +602,25 @@ export default function ProjectsPage() {
         <div className="max-w-7xl mx-auto space-y-4">
           <div className="flex items-center gap-3">
           <Link href="/dashboard">
-            <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+            <Button variant="ghost" size="icon" className="border-border text-foreground hover:bg-muted">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div className="flex-1">
-            <h1 className="text-3xl font-semibold text-white flex items-center gap-2">
-              <FolderKanban className="h-8 w-8 text-[var(--app-accent-color)]" />
+            <h1 className="text-3xl font-semibold text-foreground flex items-center gap-2">
+              <FolderKanban className="h-8 w-8 text-primary" />
               Projects
             </h1>
-            <p className="text-white/70">Multimedia workflow from booking to delivery approval.</p>
+            <p className="text-muted-foreground">Multimedia workflow from booking to delivery approval.</p>
           </div>
-          <Button variant="outline" className="border-white/30 text-white" onClick={refreshCurrent}>
+          <Button variant="outline" className="border-border text-foreground" onClick={refreshCurrent}>
             <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
 
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
-              <Button className="bg-[var(--app-accent-color)] hover:opacity-90 text-white">
+              <Button className="bg-primary hover:opacity-90 text-primary-foreground">
                 <Plus className="h-4 w-4 mr-2" />
                 New Project
               </Button>
@@ -691,21 +691,21 @@ export default function ProjectsPage() {
               key={status}
               type="button"
               onClick={() => setFilterStatus((previous) => (previous === status ? 'all' : status))}
-              className="rounded-md border border-white/20 bg-black/30 px-3 py-2 text-left"
+              className="rounded-md border border-border bg-muted px-3 py-2 text-left"
             >
-              <p className="text-xs text-white/70">{statusLabel[status]}</p>
-              <p className="text-xl text-white font-semibold">{statusCounts[status]}</p>
+              <p className="text-xs text-muted-foreground">{statusLabel[status]}</p>
+              <p className="text-xl text-foreground font-semibold">{statusCounts[status]}</p>
             </button>
           ))}
         </div>
 
-        <Card className="bg-black/40 border-white/10">
+        <Card className="bg-card border-border">
           <CardHeader>
-            <CardTitle className="text-white">Project Gallery</CardTitle>
+            <CardTitle className="text-foreground">Project Gallery</CardTitle>
           </CardHeader>
           <CardContent>
             {projectRows.length === 0 ? (
-              <div className="text-sm text-white/70 py-8 text-center">
+              <div className="text-sm text-muted-foreground py-8 text-center">
                 No projects available for gallery preview.
               </div>
             ) : (
@@ -717,9 +717,9 @@ export default function ProjectsPage() {
                   return (
                     <div
                       key={entry.project.id}
-                      className="rounded-md border border-white/15 bg-black/50 overflow-hidden"
+                      className="rounded-md border border-white/15 bg-muted overflow-hidden"
                     >
-                      <div className="h-32 bg-black/70 relative">
+                      <div className="h-32 bg-muted relative">
                         {preview && canPreviewImage ? (
                           <img
                             src={`/api/projects/assets/${preview.id}/preview`}
@@ -727,20 +727,20 @@ export default function ProjectsPage() {
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="h-full w-full flex items-center justify-center text-white/50 text-xs">
+                          <div className="h-full w-full flex items-center justify-center text-muted-foreground text-xs">
                             No preview image
                           </div>
                         )}
                       </div>
                       <div className="p-2 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs text-white/75 truncate">{entry.project.projectCode}</p>
+                          <p className="text-xs text-muted-foreground truncate">{entry.project.projectCode}</p>
                           <Badge className={statusBadgeClass[entry.project.status]}>
                             {statusLabel[entry.project.status]}
                           </Badge>
                         </div>
-                        <p className="text-sm text-white truncate">{entry.project.title}</p>
-                        <p className="text-xs text-white/60 truncate">
+                        <p className="text-sm text-foreground truncate">{entry.project.title}</p>
+                        <p className="text-xs text-muted-foreground truncate">
                           {entry.customer?.name || 'Unknown customer'} • {entry.gallery.assetCount} assets •{' '}
                           {settings.financeCurrencyCode} {(entry.finance.totalExpenseCents / 100).toFixed(2)} expenses
                         </p>
@@ -748,7 +748,7 @@ export default function ProjectsPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-xs border-white/20 text-white"
+                            className="h-7 text-xs border-border text-foreground"
                             onClick={() => setSelectedProjectId(entry.project.id)}
                           >
                             Open
@@ -758,12 +758,12 @@ export default function ProjectsPage() {
                               href={nasUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-xs underline text-white/80 hover:text-white truncate"
+                              className="text-xs underline text-muted-foreground hover:text-foreground truncate"
                             >
                               NAS Link
                             </a>
                           ) : (
-                            <span className="text-xs text-white/40">NAS unavailable</span>
+                            <span className="text-xs text-muted-foreground">NAS unavailable</span>
                           )}
                         </div>
                       </div>
@@ -776,19 +776,19 @@ export default function ProjectsPage() {
         </Card>
 
         <div className="grid lg:grid-cols-5 gap-4">
-          <Card className="lg:col-span-2 bg-black/40 border-white/10">
+          <Card className="lg:col-span-2 bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">Project List</CardTitle>
+              <CardTitle className="text-foreground">Project List</CardTitle>
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search by code, title, customer"
-                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </CardHeader>
             <CardContent className="space-y-2 max-h-[760px] overflow-y-auto">
               {filteredProjects.length === 0 ? (
-                <div className="text-sm text-white/70 py-8 text-center">No projects found.</div>
+                <div className="text-sm text-muted-foreground py-8 text-center">No projects found.</div>
               ) : (
                 filteredProjects.map((entry) => (
                   <button
@@ -797,21 +797,21 @@ export default function ProjectsPage() {
                     onClick={() => setSelectedProjectId(entry.project.id)}
                     className={`w-full text-left rounded-md border p-3 transition-colors ${
                       selectedProjectId === entry.project.id
-                        ? 'border-[var(--app-accent-color)] bg-black/60'
-                        : 'border-white/15 hover:bg-black/50'
+                        ? 'border-[var(--app-accent-color)] bg-muted'
+                        : 'border-white/15 hover:bg-muted'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-white">{entry.project.projectCode}</p>
+                      <p className="text-sm font-semibold text-foreground">{entry.project.projectCode}</p>
                       <Badge className={statusBadgeClass[entry.project.status]}>
                         {statusLabel[entry.project.status]}
                       </Badge>
                     </div>
-                    <p className="text-sm text-white mt-1">{entry.project.title}</p>
-                    <p className="text-xs text-white/65 mt-1">
+                    <p className="text-sm text-foreground mt-1">{entry.project.title}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
                       {entry.customer?.name || 'Unknown customer'} • {serviceLabel[entry.project.serviceType]}
                     </p>
-                    <p className="text-xs text-white/55 mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       Expenses: {settings.financeCurrencyCode}{' '}
                       {(entry.finance.totalExpenseCents / 100).toFixed(2)} ({entry.finance.expenseCount})
                     </p>
@@ -823,19 +823,19 @@ export default function ProjectsPage() {
 
           <div className="lg:col-span-3 space-y-4">
             {!detail ? (
-              <Card className="bg-black/40 border-white/10">
-                <CardContent className="py-16 text-center text-white/70">
+              <Card className="bg-card border-border">
+                <CardContent className="py-16 text-center text-muted-foreground">
                   Select a project to view details.
                 </CardContent>
               </Card>
             ) : (
               <>
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white flex items-center justify-between gap-3">
+                    <CardTitle className="text-foreground flex items-center justify-between gap-3">
                       <div>
                         <p>{detail.project.projectCode}</p>
-                        <p className="text-sm text-white/70 font-normal mt-1">{detail.project.title}</p>
+                        <p className="text-sm text-muted-foreground font-normal mt-1">{detail.project.title}</p>
                       </div>
                       <Badge className={statusBadgeClass[detail.project.status]}>
                         {statusLabel[detail.project.status]}
@@ -843,55 +843,55 @@ export default function ProjectsPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="grid md:grid-cols-2 gap-3 text-sm">
-                    <div className="text-white/80">
-                      <p><span className="text-white/60">Customer:</span> {detail.customer?.name || 'N/A'}</p>
-                      <p><span className="text-white/60">Service:</span> {serviceLabel[detail.project.serviceType]}</p>
-                      <p><span className="text-white/60">Current Stage:</span> {detail.project.currentStage}</p>
+                    <div className="text-muted-foreground">
+                      <p><span className="text-muted-foreground">Customer:</span> {detail.customer?.name || 'N/A'}</p>
+                      <p><span className="text-muted-foreground">Service:</span> {serviceLabel[detail.project.serviceType]}</p>
+                      <p><span className="text-muted-foreground">Current Stage:</span> {detail.project.currentStage}</p>
                     </div>
-                    <div className="text-white/80">
-                      <p><span className="text-white/60">Booking:</span> #{detail.project.bookingId}</p>
-                      <p><span className="text-white/60">Booking Status:</span> {detail.booking?.status || 'N/A'}</p>
-                      <p><span className="text-white/60">Due:</span> {detail.project.dueDate ? new Date(detail.project.dueDate).toLocaleString() : 'N/A'}</p>
+                    <div className="text-muted-foreground">
+                      <p><span className="text-muted-foreground">Booking:</span> #{detail.project.bookingId}</p>
+                      <p><span className="text-muted-foreground">Booking Status:</span> {detail.booking?.status || 'N/A'}</p>
+                      <p><span className="text-muted-foreground">Due:</span> {detail.project.dueDate ? new Date(detail.project.dueDate).toLocaleString() : 'N/A'}</p>
                       <p>
-                        <span className="text-white/60">Expenses:</span> {settings.financeCurrencyCode}{' '}
+                        <span className="text-muted-foreground">Expenses:</span> {settings.financeCurrencyCode}{' '}
                         {(detail.finance.totalExpenseCents / 100).toFixed(2)} ({detail.finance.expenseCount})
                       </p>
                     </div>
                     {detail.project.description ? (
-                      <p className="text-white/75 md:col-span-2">{detail.project.description}</p>
+                      <p className="text-muted-foreground md:col-span-2">{detail.project.description}</p>
                     ) : null}
                     <div className="md:col-span-2 space-y-2">
-                      <div className="flex items-center justify-between text-xs text-white/70">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>Required Task Completion</span>
                         <span>
                           {progress.doneRequired}/{progress.totalRequired} ({progress.percent}%)
                         </span>
                       </div>
-                      <Progress value={progress.percent} className="h-2 bg-white/20" />
+                      <Progress value={progress.percent} className="h-2 bg-muted" />
                     </div>
                     <div className="md:col-span-2">
-                      <Link href="/bookings" className="text-sm underline text-white/80 hover:text-white">
+                      <Link href="/bookings" className="text-sm underline text-muted-foreground hover:text-foreground">
                         Open Booking Operations
                       </Link>
                     </div>
                   </CardContent>
                 </Card>
 
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white">Workflow Stages</CardTitle>
+                    <CardTitle className="text-foreground">Workflow Stages</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2">
                     {detail.stages.map((stage) => (
-                      <div key={stage.id} className="rounded-md border border-white/10 p-3">
+                      <div key={stage.id} className="rounded-md border border-border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="text-white font-medium">{stage.stageOrder}. {stage.stageLabel}</p>
-                            <p className="text-xs text-white/60">{stage.stageKey}</p>
+                            <p className="text-foreground font-medium">{stage.stageOrder}. {stage.stageLabel}</p>
+                            <p className="text-xs text-muted-foreground">{stage.stageKey}</p>
                           </div>
                           <div className="flex items-center gap-2">
                             <select
-                              className="h-9 rounded-md border border-white/20 bg-black/60 px-2 text-white text-sm"
+                              className="h-9 rounded-md border border-border bg-muted px-2 text-foreground text-sm"
                               value={stageDraft[stage.stageKey] || stage.state}
                               onChange={(event) =>
                                 setStageDraft((previous) => ({
@@ -915,14 +915,14 @@ export default function ProjectsPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white">Checklist Tasks</CardTitle>
+                    <CardTitle className="text-foreground">Checklist Tasks</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <form onSubmit={createTask} className="grid md:grid-cols-4 gap-2">
                       <select
-                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        className="h-10 rounded-md border border-border bg-muted px-3 text-foreground"
                         value={newTask.stageKey}
                         onChange={(event) => setNewTask((previous) => ({ ...previous, stageKey: event.target.value }))}
                       >
@@ -931,7 +931,7 @@ export default function ProjectsPage() {
                         ))}
                       </select>
                       <Input
-                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        className="md:col-span-2 bg-muted border-border text-foreground"
                         value={newTask.title}
                         onChange={(event) => setNewTask((previous) => ({ ...previous, title: event.target.value }))}
                         placeholder="Add task"
@@ -941,28 +941,28 @@ export default function ProjectsPage() {
 
                     <div className="space-y-1 max-h-56 overflow-y-auto">
                       {detail.tasks.map((task) => (
-                        <label key={task.id} className="flex items-center gap-2 text-sm text-white/90">
+                        <label key={task.id} className="flex items-center gap-2 text-sm text-muted-foreground">
                           <input
                             type="checkbox"
                             checked={task.isDone}
                             onChange={() => toggleTask(task.id, task.isDone)}
                           />
-                          <span className={task.isDone ? 'line-through text-white/60' : ''}>{task.title}</span>
-                          <span className="text-xs text-white/50">[{task.stageKey}]</span>
+                          <span className={task.isDone ? 'line-through text-muted-foreground' : ''}>{task.title}</span>
+                          <span className="text-xs text-muted-foreground">[{task.stageKey}]</span>
                         </label>
                       ))}
                     </div>
                   </CardContent>
                 </Card>
 
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white">Assets (Hybrid NAS)</CardTitle>
+                    <CardTitle className="text-foreground">Assets (Hybrid NAS)</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <form onSubmit={registerNasAsset} className="grid md:grid-cols-4 gap-2">
                       <select
-                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        className="h-10 rounded-md border border-border bg-muted px-3 text-foreground"
                         value={registerAsset.stageKey}
                         onChange={(event) =>
                           setRegisterAsset((previous) => ({ ...previous, stageKey: event.target.value }))
@@ -973,7 +973,7 @@ export default function ProjectsPage() {
                         ))}
                       </select>
                       <select
-                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        className="h-10 rounded-md border border-border bg-muted px-3 text-foreground"
                         value={registerAsset.assetType}
                         onChange={(event) =>
                           setRegisterAsset((previous) => ({ ...previous, assetType: event.target.value }))
@@ -987,7 +987,7 @@ export default function ProjectsPage() {
                         <option value="preview">preview</option>
                       </select>
                       <Input
-                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        className="md:col-span-2 bg-muted border-border text-foreground"
                         value={registerAsset.nasRelativePath}
                         onChange={(event) =>
                           setRegisterAsset((previous) => ({
@@ -1002,7 +1002,7 @@ export default function ProjectsPage() {
 
                     <form onSubmit={uploadSmallAsset} className="grid md:grid-cols-4 gap-2">
                       <select
-                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        className="h-10 rounded-md border border-border bg-muted px-3 text-foreground"
                         value={uploadAsset.stageKey}
                         onChange={(event) =>
                           setUploadAsset((previous) => ({ ...previous, stageKey: event.target.value }))
@@ -1013,7 +1013,7 @@ export default function ProjectsPage() {
                         ))}
                       </select>
                       <select
-                        className="h-10 rounded-md border border-white/20 bg-black/60 px-3 text-white"
+                        className="h-10 rounded-md border border-border bg-muted px-3 text-foreground"
                         value={uploadAsset.assetType}
                         onChange={(event) =>
                           setUploadAsset((previous) => ({ ...previous, assetType: event.target.value }))
@@ -1024,7 +1024,7 @@ export default function ProjectsPage() {
                       </select>
                       <Input
                         type="file"
-                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        className="md:col-span-2 bg-muted border-border text-foreground"
                         onChange={(event) =>
                           setUploadAsset((previous) => ({
                             ...previous,
@@ -1040,18 +1040,18 @@ export default function ProjectsPage() {
 
                     <div className="max-h-48 overflow-y-auto space-y-1">
                       {assets.map((asset) => (
-                        <div key={asset.id} className="text-xs text-white/80 border border-white/10 rounded-md p-2">
-                          <p className="font-medium">{asset.fileName} <span className="text-white/50">({asset.assetType})</span></p>
-                          <p className="text-white/60">{asset.nasRelativePath || '-'} </p>
+                        <div key={asset.id} className="text-xs text-muted-foreground border border-border rounded-md p-2">
+                          <p className="font-medium">{asset.fileName} <span className="text-muted-foreground">({asset.assetType})</span></p>
+                          <p className="text-muted-foreground">{asset.nasRelativePath || '-'} </p>
                         </div>
                       ))}
                     </div>
                   </CardContent>
                 </Card>
 
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white">Deliveries & Approval Loop</CardTitle>
+                    <CardTitle className="text-foreground">Deliveries & Approval Loop</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <form onSubmit={createDelivery} className="grid md:grid-cols-2 gap-2">
@@ -1061,7 +1061,7 @@ export default function ProjectsPage() {
                           setNewDelivery((previous) => ({ ...previous, title: event.target.value }))
                         }
                         placeholder="Delivery title"
-                        className="bg-white/10 border-white/20 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                       <Input
                         value={newDelivery.deliveryPathOrLink}
@@ -1072,7 +1072,7 @@ export default function ProjectsPage() {
                           }))
                         }
                         placeholder="NAS path or URL"
-                        className="bg-white/10 border-white/20 text-white"
+                        className="bg-muted border-border text-foreground"
                       />
                       <Textarea
                         value={newDelivery.notes}
@@ -1081,18 +1081,18 @@ export default function ProjectsPage() {
                         }
                         placeholder="Notes"
                         rows={2}
-                        className="md:col-span-2 bg-white/10 border-white/20 text-white"
+                        className="md:col-span-2 bg-muted border-border text-foreground"
                       />
                       <Button type="submit" className="md:col-span-2">Create Delivery</Button>
                     </form>
 
                     <div className="space-y-2">
                       {detail.deliveries.map((delivery) => (
-                        <div key={delivery.id} className="rounded-md border border-white/10 p-2 text-sm text-white/90">
+                        <div key={delivery.id} className="rounded-md border border-border p-2 text-sm text-muted-foreground">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p>v{delivery.deliveryVersion}: {delivery.title}</p>
                             <select
-                              className="h-8 rounded-md border border-white/20 bg-black/60 px-2 text-white text-xs"
+                              className="h-8 rounded-md border border-border bg-muted px-2 text-foreground text-xs"
                               value={delivery.clientStatus}
                               onChange={(event) =>
                                 updateDeliveryStatus(delivery.id, event.target.value)
@@ -1104,22 +1104,22 @@ export default function ProjectsPage() {
                               <option value="approved">approved</option>
                             </select>
                           </div>
-                          <p className="text-xs text-white/60 mt-1">{delivery.deliveryPathOrLink}</p>
+                          <p className="text-xs text-muted-foreground mt-1">{delivery.deliveryPathOrLink}</p>
                         </div>
                       ))}
                     </div>
                   </CardContent>
                 </Card>
 
-                <Card className="bg-black/40 border-white/10">
+                <Card className="bg-card border-border">
                   <CardHeader>
-                    <CardTitle className="text-white">Activity Timeline</CardTitle>
+                    <CardTitle className="text-foreground">Activity Timeline</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2 max-h-64 overflow-y-auto">
                     {detail.activity.map((entry) => (
-                      <div key={entry.id} className="rounded-md border border-white/10 p-2 text-sm text-white/85">
+                      <div key={entry.id} className="rounded-md border border-border p-2 text-sm text-muted-foreground">
                         <p>{entry.message}</p>
-                        <p className="text-xs text-white/55 mt-1">
+                        <p className="text-xs text-muted-foreground mt-1">
                           {new Date(entry.createdAt).toLocaleString()} • {entry.eventType}
                         </p>
                       </div>

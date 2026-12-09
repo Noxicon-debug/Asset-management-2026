@@ -4,6 +4,8 @@ Self-hosted Next.js + Postgres app for fixed assets, consumables, packages, book
 
 ## Local Run
 
+Keep local configuration in an ignored `.env` file. Set `DATABASE_URL` and a random `BETTER_AUTH_SECRET` of at least 32 characters. Set `BETTER_AUTH_URL` to the local app origin when it differs from the request origin.
+
 1. Install dependencies:
 ```bash
 npm install
@@ -22,8 +24,16 @@ cp .env.docker.example .env.docker
 ```
 2. Set required keys in `.env.docker`:
 - `BETTER_AUTH_SECRET`
+- `BETTER_AUTH_URL` (the public HTTPS origin of this deployment)
+- `POSTGRES_PASSWORD` and the matching `DATABASE_URL` for `postgres@db:5432/app_db`
 - `APP_ENCRYPTION_KEY`
 - `SYNC_WORKER_KEY`
+
+Public account registration is disabled by default. For initial setup, temporarily set `APP_ALLOW_SELF_REGISTRATION=true`, register the initial user, then turn registration off and follow the first admin setup in the deployment manual. Existing admins can create additional accounts from Users.
+
+If an existing deployment used the previously tracked `.env`, rotate the authentication secret and any deployed credentials from that file. Revoke existing sessions during the rotation. Older Git revisions still contain the file.
+
+For an existing Docker database, change the password in PostgreSQL itself before updating `DATABASE_URL`. Changing `POSTGRES_PASSWORD` alone only affects initial database setup.
 3. Start stack:
 ```bash
 docker compose up -d --build

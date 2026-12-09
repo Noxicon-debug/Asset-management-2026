@@ -306,11 +306,7 @@ export default function FinancePage() {
 
   const loadRole = useCallback(async () => {
     try {
-      const rawToken = localStorage.getItem('bearer_token');
-      const token = typeof rawToken === 'string' ? rawToken.trim() : '';
-      const response = await fetch('/api/auth/me', {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
+      const response = await fetch('/api/auth/me');
       if (!response.ok) return;
       const payload = await response.json();
       setRole(payload?.role === 'admin' ? 'admin' : 'user');
@@ -871,8 +867,8 @@ export default function FinancePage() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-white" />
-          <p className="mt-3 text-white/80">Loading finance workspace...</p>
+          <Loader2 className="h-8 w-8 animate-spin mx-auto text-foreground" />
+          <p className="mt-3 text-muted-foreground">Loading finance workspace...</p>
         </div>
       </div>
     );
@@ -885,7 +881,7 @@ export default function FinancePage() {
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -903,11 +899,11 @@ export default function FinancePage() {
         <div className="max-w-7xl mx-auto space-y-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
-              <h1 className="text-3xl font-semibold text-white flex items-center gap-2">
-                <Wallet className="h-7 w-7 text-[var(--app-accent-color)]" />
+              <h1 className="text-3xl font-semibold text-foreground flex items-center gap-2">
+                <Wallet className="h-7 w-7 text-primary" />
                 Finance & Payments Hub
               </h1>
-              <p className="text-white/70">
+              <p className="text-muted-foreground">
                 Invoices, receivables, expenses, cashflow, and profitability in one workspace.
               </p>
             </div>
@@ -915,7 +911,7 @@ export default function FinancePage() {
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
-                className="border-white/20 text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted"
                 onClick={() => fetchFinance(false)}
                 disabled={refreshing}
               >
@@ -924,7 +920,7 @@ export default function FinancePage() {
               </Button>
               <Button
                 variant="outline"
-                className="border-white/20 text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted"
                 onClick={exportInvoicesCsv}
               >
                 <Download className="h-4 w-4 mr-2" />
@@ -932,7 +928,7 @@ export default function FinancePage() {
               </Button>
               <Button
                 variant="outline"
-                className="border-white/20 text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted"
                 onClick={exportLedgerCsv}
               >
                 <Download className="h-4 w-4 mr-2" />
@@ -943,7 +939,7 @@ export default function FinancePage() {
                 <Dialog open={invoiceDialogOpen} onOpenChange={setInvoiceDialogOpen}>
                   <DialogTrigger asChild>
                     <Button
-                      className="bg-[var(--app-accent-color)] hover:bg-[var(--app-accent-color)]/90 text-white"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
                       onClick={openCreateInvoice}
                     >
                       <Receipt className="h-4 w-4 mr-2" />
@@ -1038,7 +1034,7 @@ export default function FinancePage() {
                 <Dialog open={expenseDialogOpen} onOpenChange={setExpenseDialogOpen}>
                   <DialogTrigger asChild>
                     <Button
-                      className="bg-[var(--app-accent-color)] hover:bg-[var(--app-accent-color)]/90 text-white"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
                       onClick={openCreateExpense}
                     >
                       <Plus className="h-4 w-4 mr-2" />
@@ -1186,15 +1182,15 @@ export default function FinancePage() {
 
           {!canEdit ? (
             <Card className="bg-amber-500/10 border-amber-300/30">
-              <CardContent className="py-3 text-sm text-amber-100">
+              <CardContent className="py-3 text-sm text-amber-800 dark:text-amber-100">
                 Read-only mode: only admins can create invoices or modify expenses.
               </CardContent>
             </Card>
           ) : null}
 
-          <Card className="bg-black/40 border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white text-base">Filters</CardTitle>
+              <CardTitle className="text-foreground text-base">Filters</CardTitle>
             </CardHeader>
             <CardContent className="grid md:grid-cols-7 gap-3">
               <Input
@@ -1248,79 +1244,79 @@ export default function FinancePage() {
           </Card>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Total Revenue</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Total Revenue</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-white">
+                <p className="text-2xl font-semibold text-foreground">
                   {amountLabel(currencyCode, summary?.totalRevenueCents || 0)}
                 </p>
-                <p className="text-xs text-white/70 mt-1">{totalInvoices} invoices</p>
+                <p className="text-xs text-muted-foreground mt-1">{totalInvoices} invoices</p>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Pending Receivables</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Pending Receivables</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-white">
+                <p className="text-2xl font-semibold text-foreground">
                   {amountLabel(currencyCode, summary?.pendingRevenueCents || 0)}
                 </p>
-                <p className="text-xs text-white/70 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {filteredPayments.filter((row) => row.payment.status.toLowerCase() === 'pending').length} pending invoices
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Overdue Receivables</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Overdue Receivables</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-rose-300">
+                <p className="text-2xl font-semibold text-rose-800 dark:text-rose-300">
                   {amountLabel(currencyCode, receivablesAnalytics.overdueAmountCents)}
                 </p>
-                <p className="text-xs text-white/70 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {receivablesAnalytics.overdueCount} overdue invoices
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Expenses</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Expenses</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-white">
+                <p className="text-2xl font-semibold text-foreground">
                   {amountLabel(currencyCode, summary?.totalExpenseCents || 0)}
                 </p>
-                <p className="text-xs text-white/70 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {nonCancelledExpenses.length} active expenses
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Net Profit</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Net Profit</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-white">
+                <p className="text-2xl font-semibold text-foreground">
                   {amountLabel(currencyCode, summary?.netProfitCents || 0)}
                 </p>
-                <p className="text-xs text-white/70 mt-1">Paid revenue minus expenses</p>
+                <p className="text-xs text-muted-foreground mt-1">Paid revenue minus expenses</p>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-sm text-white/80">Collection Rate</CardTitle>
+                <CardTitle className="text-sm text-muted-foreground">Collection Rate</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-white">{collectionRate.toFixed(1)}%</p>
-                <p className="text-xs text-white/70 mt-1">
+                <p className="text-2xl font-semibold text-foreground">{collectionRate.toFixed(1)}%</p>
+                <p className="text-xs text-muted-foreground mt-1">
                   Avg invoice {amountLabel(currencyCode, averageInvoiceCents)}
                 </p>
               </CardContent>
@@ -1328,104 +1324,104 @@ export default function FinancePage() {
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-white">Receivables Aging (Pending)</CardTitle>
+                <CardTitle className="text-foreground">Receivables Aging (Pending)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
-                <div className="flex justify-between text-white/90">
+                <div className="flex justify-between text-muted-foreground">
                   <span>Current (not overdue)</span>
                   <span>{amountLabel(currencyCode, receivablesAnalytics.currentCents)}</span>
                 </div>
-                <div className="flex justify-between text-white/90">
+                <div className="flex justify-between text-muted-foreground">
                   <span>1-30 days overdue</span>
                   <span>{amountLabel(currencyCode, receivablesAnalytics.d1To30Cents)}</span>
                 </div>
-                <div className="flex justify-between text-white/90">
+                <div className="flex justify-between text-muted-foreground">
                   <span>31-60 days overdue</span>
                   <span>{amountLabel(currencyCode, receivablesAnalytics.d31To60Cents)}</span>
                 </div>
-                <div className="flex justify-between text-white/90">
+                <div className="flex justify-between text-muted-foreground">
                   <span>61-90 days overdue</span>
                   <span>{amountLabel(currencyCode, receivablesAnalytics.d61To90Cents)}</span>
                 </div>
-                <div className="flex justify-between text-white/90">
+                <div className="flex justify-between text-muted-foreground">
                   <span>90+ days overdue</span>
                   <span>{amountLabel(currencyCode, receivablesAnalytics.d90PlusCents)}</span>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-white">Payment Method Mix</CardTitle>
+                <CardTitle className="text-foreground">Payment Method Mix</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
                 {paymentMethodBreakdown.length ? (
                   paymentMethodBreakdown.map((row) => (
-                    <div key={row.method} className="flex justify-between text-white/90">
+                    <div key={row.method} className="flex justify-between text-muted-foreground">
                       <span className="capitalize">{row.method.replaceAll('_', ' ')}</span>
                       <span>{amountLabel(currencyCode, row.totalCents)}</span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-white/70">No payment data for selected filters.</p>
+                  <p className="text-muted-foreground">No payment data for selected filters.</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-white">Top Customers (Revenue)</CardTitle>
+                <CardTitle className="text-foreground">Top Customers (Revenue)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {topCustomers.length ? (
                   topCustomers.map((row) => (
                     <div key={row.customerName} className="flex items-start justify-between gap-4">
                       <div>
-                        <p className="text-white font-medium">{row.customerName}</p>
-                        <p className="text-white/60 text-xs">
+                        <p className="text-foreground font-medium">{row.customerName}</p>
+                        <p className="text-muted-foreground text-xs">
                           {row.invoiceCount} invoices • pending{' '}
                           {amountLabel(currencyCode, row.pendingRevenueCents)}
                         </p>
                       </div>
-                      <p className="text-white">{amountLabel(currencyCode, row.totalRevenueCents)}</p>
+                      <p className="text-foreground">{amountLabel(currencyCode, row.totalRevenueCents)}</p>
                     </div>
                   ))
                 ) : (
-                  <p className="text-white/70">No customer revenue data for selected filters.</p>
+                  <p className="text-muted-foreground">No customer revenue data for selected filters.</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="bg-black/40 border-white/10">
+            <Card className="glass-panel border-border">
               <CardHeader>
-                <CardTitle className="text-white">Expense Breakdown by Category</CardTitle>
+                <CardTitle className="text-foreground">Expense Breakdown by Category</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
                 {expenseByCategory.length ? (
                   expenseByCategory.slice(0, 8).map((row) => (
-                    <div key={row.category} className="flex justify-between text-white/90">
+                    <div key={row.category} className="flex justify-between text-muted-foreground">
                       <span className="capitalize">{row.category}</span>
                       <span>{amountLabel(currencyCode, row.totalCents)}</span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-white/70">No expense category data for selected filters.</p>
+                  <p className="text-muted-foreground">No expense category data for selected filters.</p>
                 )}
               </CardContent>
             </Card>
           </div>
 
-          <Card className="bg-black/40 border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">Monthly Cashflow Trend</CardTitle>
+              <CardTitle className="text-foreground">Monthly Cashflow Trend</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {summary?.trend.length ? (
                 summary.trend.map((point) => (
                   <div key={point.month} className="space-y-1">
-                    <div className="flex justify-between text-xs text-white/80">
+                    <div className="flex justify-between text-xs text-muted-foreground">
                       <span>{point.month}</span>
                       <span>
                         Revenue {amountLabel(currencyCode, point.revenueCents)} | Expense{' '}
@@ -1433,7 +1429,7 @@ export default function FinancePage() {
                         {amountLabel(currencyCode, point.netProfitCents)}
                       </span>
                     </div>
-                    <div className="h-2 bg-white/10 rounded-full overflow-hidden flex">
+                    <div className="h-2 bg-muted rounded-full overflow-hidden flex">
                       <div
                         className="h-full bg-emerald-500"
                         style={{ width: `${(point.revenueCents / trendMax) * 100}%` }}
@@ -1446,14 +1442,14 @@ export default function FinancePage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-white/70">No trend data for current filters.</p>
+                <p className="text-sm text-muted-foreground">No trend data for current filters.</p>
               )}
             </CardContent>
           </Card>
 
-          <Card className="bg-black/40 border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">Invoices & Payments</CardTitle>
+              <CardTitle className="text-foreground">Invoices & Payments</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
@@ -1498,7 +1494,7 @@ export default function FinancePage() {
                             </Badge>
                           </TableCell>
                           <TableCell>{toDate(row.payment.createdAt).toLocaleDateString()}</TableCell>
-                          <TableCell className={isOverdue ? 'text-rose-300' : ''}>
+                          <TableCell className={isOverdue ? 'text-rose-800 dark:text-rose-300' : ''}>
                             {dueDate.toLocaleDateString()}
                             {isOverdue ? ' (overdue)' : ''}
                           </TableCell>
@@ -1537,9 +1533,9 @@ export default function FinancePage() {
             </CardContent>
           </Card>
 
-          <Card className="bg-black/40 border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">Unified Ledger</CardTitle>
+              <CardTitle className="text-foreground">Unified Ledger</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
@@ -1585,7 +1581,7 @@ export default function FinancePage() {
                         </TableCell>
                         <TableCell
                           className={
-                            entry.direction === 'in' ? 'text-emerald-400' : 'text-rose-400'
+                            entry.direction === 'in' ? 'text-emerald-800 dark:text-emerald-400' : 'text-rose-800 dark:text-rose-400'
                           }
                         >
                           {entry.direction === 'in' ? '+' : '-'}

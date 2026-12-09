@@ -54,22 +54,21 @@ export function AppSidebarTabs({
   return (
     <div
       className={cn(
-        'h-full w-full border-r border-border bg-card/70 backdrop-blur-sm p-4 flex flex-col',
+        'glass-navigation flex h-full w-full flex-col overflow-y-auto rounded-3xl p-3',
         className
       )}
     >
-      <div className="mb-6 border-b border-border pb-4">
+      <div className="mb-4 border-b border-border px-2 py-4">
         <div className="flex items-center gap-3">
           {settings.logoUrl ? (
             <img
               src={settings.logoUrl}
               alt={`${settings.appName} logo`}
-              className="h-9 w-9 rounded-md object-cover border border-border"
+              className="h-9 w-9 rounded-xl object-cover border border-border"
             />
           ) : (
             <div
-              className="h-9 w-9 rounded-md border border-border flex items-center justify-center text-white text-sm font-bold"
-              style={{ background: 'var(--app-accent-color)' }}
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground"
             >
               {settings.appName.slice(0, 1).toUpperCase()}
             </div>
@@ -81,7 +80,7 @@ export function AppSidebarTabs({
         </div>
       </div>
 
-      <nav className="space-y-1">
+      <nav aria-label="Workspace navigation" className="space-y-1">
         {items.map((item) => {
           const isActive =
             item.href === '/'
@@ -98,13 +97,13 @@ export function AppSidebarTabs({
               key={item.href}
               href={href}
               onClick={onNavigate}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                'w-full flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors border',
+                'workspace-nav-link flex min-h-11 w-full items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-colors',
                 isActive
-                  ? 'border-transparent text-white'
-                  : 'border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  ? 'bg-secondary font-semibold text-secondary-foreground'
+                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
               )}
-              style={isActive ? { backgroundColor: 'var(--app-accent-color)' } : undefined}
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span>{item.label}</span>

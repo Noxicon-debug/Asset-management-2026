@@ -87,12 +87,6 @@ const parseFilenameFromDisposition = (value: string | null) => {
   return plainMatch?.[1] || null;
 };
 
-const getAuthHeader = () => {
-  if (typeof window === 'undefined') return {};
-  const token = window.localStorage.getItem('bearer_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
 const detectAssetProfile = (input: { name: string; category: string; model: string }) => {
   const combined = `${input.name} ${input.category} ${input.model}`.toLowerCase();
   if (/\b(pc|computer|laptop|desktop|workstation|macbook)\b/.test(combined)) {
@@ -192,7 +186,6 @@ export function InventoryManagementPage({
       if (!session?.user) return;
       try {
         const response = await fetch('/api/auth/me', {
-          headers: getAuthHeader(),
         });
         if (!response.ok) return;
         const payload = await response.json();
@@ -551,12 +544,12 @@ export function InventoryManagementPage({
 
   const getItemStatusBadgeClass = (status: string) => {
     if (status === 'available') {
-      return 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-200';
+      return 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200';
     }
     if (status === 'maintenance') {
-      return 'border border-orange-400/40 bg-orange-500/20 text-orange-200';
+      return 'border border-orange-400/40 bg-orange-500/20 text-orange-800 dark:text-orange-200';
     }
-    return 'border border-red-400/40 bg-red-500/20 text-red-200';
+    return 'border border-red-400/40 bg-red-500/20 text-red-800 dark:text-red-200';
   };
 
   const headingTitle = useMemo(() => `${pageTitle} (${items.length})`, [items.length, pageTitle]);
@@ -567,12 +560,12 @@ export function InventoryManagementPage({
         className="min-h-screen flex items-center justify-center"
         style={{
           background:
-            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+            'var(--workspace-background)',
         }}
       >
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
-          <p className="mt-4 text-white">Loading...</p>
+          <p className="mt-4 text-foreground">Loading...</p>
         </div>
       </div>
     );
@@ -585,7 +578,7 @@ export function InventoryManagementPage({
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -606,30 +599,30 @@ export function InventoryManagementPage({
               <Button
                 variant="ghost"
                 size="icon"
-                className="border-white/20 text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted"
               >
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold flex items-center gap-2 text-white">
-                <Package className="h-8 w-8 text-[var(--ms5-green)]" />
+              <h1 className="text-3xl font-bold flex items-center gap-2 text-foreground">
+                <Package className="h-8 w-8 text-primary" />
                 {pageTitle}
               </h1>
-              <p className="text-white/70 mt-1">{pageDescription}</p>
+              <p className="text-muted-foreground mt-1">{pageDescription}</p>
             </div>
           </div>
 
-          <Card className="mb-6 bg-black/40 backdrop-blur-md border-white/10">
+          <Card className="mb-6 bg-card border-border">
             <CardContent className="pt-6 space-y-4">
               <div className="flex flex-col md:flex-row gap-4">
                 <div className="flex-1 relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Search by name, category, or barcode..."
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
-                    className="pl-10 bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                    className="pl-10 bg-muted border-border text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
                 <div className="md:w-48">
@@ -640,7 +633,7 @@ export function InventoryManagementPage({
                         event.target.value as 'all' | 'available' | 'maintenance' | 'retired'
                       )
                     }
-                    className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                    className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                   >
                     <option value="all">All Statuses</option>
                     <option value="available">Available</option>
@@ -654,7 +647,7 @@ export function InventoryManagementPage({
                 <Button
                   onClick={() => setScannerMode('lookup')}
                   variant="outline"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <Camera className="h-4 w-4 mr-2" />
                   Scan Lookup
@@ -662,7 +655,7 @@ export function InventoryManagementPage({
                 <Button
                   onClick={() => setScannerMode('scan_checkin')}
                   variant="outline"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <Camera className="h-4 w-4 mr-2" />
                   Scan Check-In
@@ -670,7 +663,7 @@ export function InventoryManagementPage({
                 <Button
                   onClick={() => setScannerMode('scan_checkout')}
                   variant="outline"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <Camera className="h-4 w-4 mr-2" />
                   Scan Check-Out
@@ -678,7 +671,7 @@ export function InventoryManagementPage({
                 <Button
                   onClick={() => void handleExport('csv')}
                   variant="outline"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
@@ -686,7 +679,7 @@ export function InventoryManagementPage({
                 <Button
                   onClick={() => void handleExport('xlsx')}
                   variant="outline"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <FileSpreadsheet className="h-4 w-4 mr-2" />
                   Export XLSX
@@ -695,25 +688,25 @@ export function InventoryManagementPage({
                 {canImport && (
                   <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
                     <DialogTrigger asChild>
-                      <Button variant="outline" className="border-white/20 text-white hover:bg-white/10">
+                      <Button variant="outline" className="border-border text-foreground hover:bg-muted">
                         <FileUp className="h-4 w-4 mr-2" />
                         Batch Import
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-xl bg-black/95 border-white/20 text-white">
+                    <DialogContent className="max-w-xl bg-popover border-border text-foreground">
                       <DialogHeader>
-                        <DialogTitle className="text-white">Inventory Batch Upload</DialogTitle>
+                        <DialogTitle className="text-foreground">Inventory Batch Upload</DialogTitle>
                       </DialogHeader>
                       <form onSubmit={handleImport} className="space-y-4">
                         <div className="space-y-2">
-                          <Label className="text-white">Import File (CSV or XLSX)</Label>
+                          <Label className="text-foreground">Import File (CSV or XLSX)</Label>
                           <Input
                             type="file"
                             accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
                             onChange={(event) => setImportFile(event.target.files?.[0] || null)}
-                            className="bg-white/10 border-white/20 text-white"
+                            className="bg-muted border-border text-foreground"
                           />
-                          <p className="text-xs text-white/60">
+                          <p className="text-xs text-muted-foreground">
                             Upsert key: <span className="font-mono">barcode</span> (required)
                           </p>
                         </div>
@@ -721,7 +714,7 @@ export function InventoryManagementPage({
                           <Button
                             type="button"
                             variant="outline"
-                            className="border-white/20 text-white hover:bg-white/10"
+                            className="border-border text-foreground hover:bg-muted"
                             onClick={() => void handleDownloadTemplate('csv')}
                           >
                             Download CSV Template
@@ -729,21 +722,21 @@ export function InventoryManagementPage({
                           <Button
                             type="button"
                             variant="outline"
-                            className="border-white/20 text-white hover:bg-white/10"
+                            className="border-border text-foreground hover:bg-muted"
                             onClick={() => void handleDownloadTemplate('xlsx')}
                           >
                             Download XLSX Template
                           </Button>
                         </div>
                         {importSummary && (
-                          <div className="rounded border border-white/20 p-3 text-sm space-y-1">
+                          <div className="rounded border border-border p-3 text-sm space-y-1">
                             <p>Total rows: {importSummary.totalRows}</p>
                             <p>Created: {importSummary.createdCount}</p>
                             <p>Updated: {importSummary.updatedCount}</p>
                             <p>Failed: {importSummary.failedCount}</p>
                             {importSummary.errorReportUrl ? (
                               <a
-                                className="underline text-[var(--ms5-green)]"
+                                className="underline text-primary"
                                 href={importSummary.errorReportUrl}
                                 target="_blank"
                                 rel="noreferrer"
@@ -757,7 +750,7 @@ export function InventoryManagementPage({
                           <Button
                             type="button"
                             variant="outline"
-                            className="border-white/20 text-white hover:bg-white/10"
+                            className="border-border text-foreground hover:bg-muted"
                             onClick={() => {
                               setImportDialogOpen(false);
                               setImportSummary(null);
@@ -769,7 +762,7 @@ export function InventoryManagementPage({
                           <Button
                             type="submit"
                             disabled={importing}
-                            className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                            className="bg-primary hover:bg-primary/85 text-primary-foreground"
                           >
                             {importing ? 'Importing...' : 'Run Import'}
                           </Button>
@@ -790,21 +783,21 @@ export function InventoryManagementPage({
                   }}
                 >
                   <DialogTrigger asChild>
-                    <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                    <Button className="bg-primary hover:bg-primary/85 text-primary-foreground">
                       <Plus className="h-4 w-4 mr-2" />
                       Add Item
                     </Button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-black/95 border-white/20 text-white">
+                  <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-popover border-border text-foreground">
                     <DialogHeader>
-                      <DialogTitle className="text-white">
+                      <DialogTitle className="text-foreground">
                         {editingItem ? 'Edit Item' : 'Add New Item'}
                       </DialogTitle>
                     </DialogHeader>
                     <form onSubmit={handleSubmit} className="space-y-4">
                       <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2">
-                          <Label htmlFor="name" className="text-white">
+                          <Label htmlFor="name" className="text-foreground">
                             Item Name *
                           </Label>
                           <Input
@@ -814,11 +807,11 @@ export function InventoryManagementPage({
                               setFormData({ ...formData, name: event.target.value })
                             }
                             required
-                            className="bg-white/10 border-white/20 text-white"
+                            className="bg-muted border-border text-foreground"
                           />
                         </div>
                         <div className="col-span-2">
-                          <Label htmlFor="description" className="text-white">
+                          <Label htmlFor="description" className="text-foreground">
                             Description
                           </Label>
                           <Input
@@ -827,11 +820,11 @@ export function InventoryManagementPage({
                             onChange={(event) =>
                               setFormData({ ...formData, description: event.target.value })
                             }
-                            className="bg-white/10 border-white/20 text-white"
+                            className="bg-muted border-border text-foreground"
                           />
                         </div>
                         <div>
-                          <Label htmlFor="barcode" className="text-white">
+                          <Label htmlFor="barcode" className="text-foreground">
                             Barcode
                           </Label>
                           <div className="flex gap-2">
@@ -846,12 +839,12 @@ export function InventoryManagementPage({
                                 event.preventDefault();
                                 void handleBarcodeLookup(formData.barcode, 'form');
                               }}
-                              className="bg-white/10 border-white/20 text-white"
+                              className="bg-muted border-border text-foreground"
                             />
                             <Button
                               type="button"
                               variant="outline"
-                              className="border-white/20 text-white hover:bg-white/10"
+                              className="border-border text-foreground hover:bg-muted"
                               onClick={() => setScannerMode('form_barcode')}
                             >
                               <Camera className="h-4 w-4" />
@@ -859,7 +852,7 @@ export function InventoryManagementPage({
                           </div>
                         </div>
                         <div>
-                          <Label htmlFor="category" className="text-white">
+                          <Label htmlFor="category" className="text-foreground">
                             Category
                           </Label>
                           <Input
@@ -869,13 +862,13 @@ export function InventoryManagementPage({
                               setFormData({ ...formData, category: event.target.value })
                             }
                             placeholder="e.g., Electronics, Tools"
-                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                           />
                         </div>
                         {itemType === 'fixed_asset' && (
                           <>
                             <div>
-                              <Label htmlFor="serialNumber" className="text-white">
+                              <Label htmlFor="serialNumber" className="text-foreground">
                                 Serial Number
                               </Label>
                               <Input
@@ -885,11 +878,11 @@ export function InventoryManagementPage({
                                   setFormData({ ...formData, serialNumber: event.target.value })
                                 }
                                 placeholder="e.g., SN-ABC1234"
-                                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                               />
                             </div>
                             <div>
-                              <Label htmlFor="model" className="text-white">
+                              <Label htmlFor="model" className="text-foreground">
                                 Model
                               </Label>
                               <Input
@@ -899,11 +892,11 @@ export function InventoryManagementPage({
                                   setFormData({ ...formData, model: event.target.value })
                                 }
                                 placeholder="e.g., Sony FX3"
-                                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                               />
                             </div>
                             <div>
-                              <Label htmlFor="yearPurchased" className="text-white">
+                              <Label htmlFor="yearPurchased" className="text-foreground">
                                 Year Purchased
                               </Label>
                               <Input
@@ -915,11 +908,11 @@ export function InventoryManagementPage({
                                 onChange={(event) =>
                                   setFormData({ ...formData, yearPurchased: event.target.value })
                                 }
-                                className="bg-white/10 border-white/20 text-white"
+                                className="bg-muted border-border text-foreground"
                               />
                             </div>
                             <div>
-                              <Label htmlFor="depreciationRate" className="text-white">
+                              <Label htmlFor="depreciationRate" className="text-foreground">
                                 Depreciation (% / year)
                               </Label>
                               <Input
@@ -937,11 +930,11 @@ export function InventoryManagementPage({
                                     ),
                                   })
                                 }
-                                className="bg-white/10 border-white/20 text-white"
+                                className="bg-muted border-border text-foreground"
                               />
                             </div>
                             <div className="col-span-2">
-                              <Label htmlFor="specsText" className="text-white">
+                              <Label htmlFor="specsText" className="text-foreground">
                                 Technical Specs {detectedAssetProfile !== 'general' ? '*' : ''}
                               </Label>
                               <textarea
@@ -952,10 +945,10 @@ export function InventoryManagementPage({
                                   setFormData({ ...formData, specsText: event.target.value })
                                 }
                                 placeholder={specsPlaceholder}
-                                className="w-full rounded-md border border-white/20 bg-white/10 px-3 py-2 text-white placeholder:text-white/50"
+                                className="w-full rounded-md border border-border bg-muted px-3 py-2 text-foreground placeholder:text-muted-foreground"
                               />
                               {detectedAssetProfile !== 'general' && (
-                                <p className="mt-1 text-xs text-orange-200">
+                                <p className="mt-1 text-xs text-orange-800 dark:text-orange-200">
                                   Detected {detectedAssetProfile.toUpperCase()} profile. Provide specs for better asset tracking.
                                 </p>
                               )}
@@ -963,7 +956,7 @@ export function InventoryManagementPage({
                           </>
                         )}
                         <div>
-                          <Label htmlFor="quantity" className="text-white">
+                          <Label htmlFor="quantity" className="text-foreground">
                             Quantity *
                           </Label>
                           <Input
@@ -978,11 +971,11 @@ export function InventoryManagementPage({
                               })
                             }
                             required
-                            className="bg-white/10 border-white/20 text-white"
+                            className="bg-muted border-border text-foreground"
                           />
                         </div>
                         <div>
-                          <Label htmlFor="price" className="text-white">
+                          <Label htmlFor="price" className="text-foreground">
                             Price ($) *
                           </Label>
                           <Input
@@ -998,11 +991,11 @@ export function InventoryManagementPage({
                               })
                             }
                             required
-                            className="bg-white/10 border-white/20 text-white"
+                            className="bg-muted border-border text-foreground"
                           />
                         </div>
                         <div>
-                          <Label htmlFor="status" className="text-white">
+                          <Label htmlFor="status" className="text-foreground">
                             Status
                           </Label>
                           <select
@@ -1011,7 +1004,7 @@ export function InventoryManagementPage({
                             onChange={(event) =>
                               setFormData({ ...formData, status: event.target.value })
                             }
-                            className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                            className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                           >
                             <option value="available">Available</option>
                             <option value="maintenance">Maintenance</option>
@@ -1019,7 +1012,7 @@ export function InventoryManagementPage({
                           </select>
                         </div>
                         <div>
-                          <Label htmlFor="imageUrl" className="text-white">
+                          <Label htmlFor="imageUrl" className="text-foreground">
                             Image URL
                           </Label>
                           <Input
@@ -1029,7 +1022,7 @@ export function InventoryManagementPage({
                               setFormData({ ...formData, imageUrl: event.target.value })
                             }
                             placeholder="https://..."
-                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                           />
                           <div className="mt-2 flex items-center gap-2">
                             <Input
@@ -1042,13 +1035,13 @@ export function InventoryManagementPage({
                                 }
                                 event.currentTarget.value = '';
                               }}
-                              className="bg-white/10 border-white/20 text-white"
+                              className="bg-muted border-border text-foreground"
                             />
                             {uploadingImage ? (
-                              <Loader2 className="h-4 w-4 animate-spin text-white/70" />
+                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                             ) : null}
                           </div>
-                          <p className="mt-1 text-xs text-white/60">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             Uploaded images are saved locally and replicated during hybrid sync.
                           </p>
                           {formData.imageUrl ? (
@@ -1056,7 +1049,7 @@ export function InventoryManagementPage({
                               <img
                                 src={formData.imageUrl}
                                 alt="Item preview"
-                                className="h-20 w-20 rounded border border-white/20 object-cover"
+                                className="h-20 w-20 rounded border border-border object-cover"
                               />
                             </div>
                           ) : null}
@@ -1071,13 +1064,13 @@ export function InventoryManagementPage({
                             setEditingItem(null);
                             resetForm();
                           }}
-                          className="border-white/20 text-white hover:bg-white/10"
+                          className="border-border text-foreground hover:bg-muted"
                         >
                           Cancel
                         </Button>
                         <Button
                           type="submit"
-                          className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                          className="bg-primary hover:bg-primary/85 text-primary-foreground"
                         >
                           {editingItem ? 'Update' : 'Add'} Item
                         </Button>
@@ -1089,22 +1082,22 @@ export function InventoryManagementPage({
             </CardContent>
           </Card>
 
-          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">{headingTitle}</CardTitle>
+              <CardTitle className="text-foreground">{headingTitle}</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
                 <div className="space-y-4">
                   {[...Array(5)].map((_, index) => (
-                    <Skeleton key={index} className="h-16 w-full bg-white/10" />
+                    <Skeleton key={index} className="h-16 w-full bg-muted" />
                   ))}
                 </div>
               ) : items.length === 0 ? (
                 <div className="text-center py-12">
-                  <Package className="h-12 w-12 text-[var(--ms5-green)] mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold mb-2 text-white">No items found</h3>
-                  <p className="text-white/70">
+                  <Package className="h-12 w-12 text-primary mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold mb-2 text-foreground">No items found</h3>
+                  <p className="text-muted-foreground">
                     {searchQuery || statusFilter !== 'all'
                       ? 'Try changing your filters'
                       : 'Add your first item to get started'}
@@ -1114,70 +1107,70 @@ export function InventoryManagementPage({
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow className="border-white/10">
-                        <TableHead className="text-white/80">Asset</TableHead>
-                        <TableHead className="text-white/80">Category</TableHead>
-                        <TableHead className="text-white/80">Barcode</TableHead>
+                      <TableRow className="border-border">
+                        <TableHead className="text-muted-foreground">Asset</TableHead>
+                        <TableHead className="text-muted-foreground">Category</TableHead>
+                        <TableHead className="text-muted-foreground">Barcode</TableHead>
                         {itemType === 'fixed_asset' && (
                           <>
-                            <TableHead className="text-white/80">Serial</TableHead>
-                            <TableHead className="text-white/80">Model / Year</TableHead>
-                            <TableHead className="text-white/80">Depreciation</TableHead>
+                            <TableHead className="text-muted-foreground">Serial</TableHead>
+                            <TableHead className="text-muted-foreground">Model / Year</TableHead>
+                            <TableHead className="text-muted-foreground">Depreciation</TableHead>
                           </>
                         )}
-                        <TableHead className="text-white/80">Quantity</TableHead>
-                        <TableHead className="text-white/80">Available</TableHead>
-                        <TableHead className="text-white/80">Price</TableHead>
-                        <TableHead className="text-white/80">Status</TableHead>
-                        <TableHead className="text-right text-white/80">Actions</TableHead>
+                        <TableHead className="text-muted-foreground">Quantity</TableHead>
+                        <TableHead className="text-muted-foreground">Available</TableHead>
+                        <TableHead className="text-muted-foreground">Price</TableHead>
+                        <TableHead className="text-muted-foreground">Status</TableHead>
+                        <TableHead className="text-right text-muted-foreground">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {items.map((item) => (
-                        <TableRow key={item.id} className="border-white/10">
-                          <TableCell className="font-medium text-white">
+                        <TableRow key={item.id} className="border-border">
+                          <TableCell className="font-medium text-foreground">
                             <div className="flex items-center gap-2">
                               {item.imageUrl ? (
                                 <>
                                   <img
                                     src={item.imageUrl}
                                     alt={item.name}
-                                    className="h-9 w-9 rounded border border-white/20 object-cover"
+                                    className="h-9 w-9 rounded border border-border object-cover"
                                   />
                                 </>
                               ) : (
-                                <div className="h-9 w-9 rounded border border-white/20 bg-white/5 flex items-center justify-center text-white/50">
+                                <div className="h-9 w-9 rounded border border-border bg-white/5 flex items-center justify-center text-muted-foreground">
                                   <Package className="h-4 w-4" />
                                 </div>
                               )}
                               <span>{item.name}</span>
                             </div>
                           </TableCell>
-                          <TableCell className="text-white/80">{item.category || '-'}</TableCell>
-                          <TableCell className="font-mono text-sm text-white/80">
+                          <TableCell className="text-muted-foreground">{item.category || '-'}</TableCell>
+                          <TableCell className="font-mono text-sm text-muted-foreground">
                             {item.barcode || '-'}
                           </TableCell>
                           {itemType === 'fixed_asset' && (
                             <>
-                              <TableCell className="font-mono text-sm text-white/80">
+                              <TableCell className="font-mono text-sm text-muted-foreground">
                                 {item.serialNumber || '-'}
                               </TableCell>
-                              <TableCell className="text-white/80">
+                              <TableCell className="text-muted-foreground">
                                 <div className="flex flex-col">
                                   <span>{item.model || '-'}</span>
-                                  <span className="text-xs text-white/50">
+                                  <span className="text-xs text-muted-foreground">
                                     {item.yearPurchased ? `Purchased ${item.yearPurchased}` : 'Year n/a'}
                                   </span>
                                 </div>
                               </TableCell>
-                              <TableCell className="text-white/80">
+                              <TableCell className="text-muted-foreground">
                                 {Math.max(0, Math.min(100, Number(item.depreciationRate || 0)))}%
                               </TableCell>
                             </>
                           )}
-                          <TableCell className="text-white/80">{item.quantity}</TableCell>
-                          <TableCell className="text-white/80">{item.available}</TableCell>
-                          <TableCell className="text-white/80">
+                          <TableCell className="text-muted-foreground">{item.quantity}</TableCell>
+                          <TableCell className="text-muted-foreground">{item.available}</TableCell>
+                          <TableCell className="text-muted-foreground">
                             ${(item.price / 100).toFixed(2)}
                           </TableCell>
                           <TableCell>
@@ -1196,7 +1189,7 @@ export function InventoryManagementPage({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => handleEdit(item)}
-                                className="text-white hover:bg-white/10"
+                                className="text-foreground hover:bg-muted"
                               >
                                 <Edit className="h-4 w-4" />
                               </Button>
@@ -1204,7 +1197,7 @@ export function InventoryManagementPage({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => void handleDelete(item.id)}
-                                className="text-white hover:bg-white/10"
+                                className="text-foreground hover:bg-muted"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>

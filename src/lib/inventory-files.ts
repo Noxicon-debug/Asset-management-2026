@@ -107,6 +107,9 @@ export const contentTypeForFormat = (format: InventoryExportFormat) =>
     ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     : 'text/csv; charset=utf-8';
 
+export const escapeSpreadsheetFormula = (value: string) =>
+  /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/u.test(value) ? `'${value}` : value;
+
 export const readInventoryUpload = async (
   fileName: string,
   fileBuffer: Buffer
@@ -118,6 +121,8 @@ export const readInventoryUpload = async (
     type: 'buffer',
     raw: false,
     dense: true,
+    sheets: 0,
+    sheetRows: INVENTORY_IMPORT_MAX_ROWS + 2,
   });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
@@ -136,7 +141,14 @@ export const rowsToWorkbookBuffer = (
   format: InventoryExportFormat,
   sheetName = 'Inventory'
 ) => {
-  const worksheet = XLSX.utils.json_to_sheet(rows, {
+  const exportRows = format === 'csv'
+    ? rows.map((row) => Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [
+          key, typeof value === 'string' ? escapeSpreadsheetFormula(value) : value,
+        ])
+      ))
+    : rows;
+  const worksheet = XLSX.utils.json_to_sheet(exportRows, {
     header: [...INVENTORY_FILE_COLUMNS],
   });
   const workbook = XLSX.utils.book_new();

@@ -1,4 +1,4 @@
-import { mkdir } from 'fs/promises';
+import { mkdir, realpath } from 'fs/promises';
 import path from 'path';
 import { ProjectAssetType } from '@/lib/project-types';
 
@@ -12,12 +12,24 @@ export const getNasRootPath = (settingsRootPath?: string | null) => {
 export const normalizeNasRelativePath = (input: string) => {
   const raw = input.trim().replace(/\\/g, '/');
   if (!raw) throw new Error('nasRelativePath is required');
-  if (raw.startsWith('/')) throw new Error('nasRelativePath must be relative');
+  if (raw.startsWith('/') || /[:\u0000-\u001f]/.test(raw)) {
+    throw new Error('nasRelativePath must be relative');
+  }
   const normalized = path.posix.normalize(raw);
   if (normalized.startsWith('../') || normalized === '..' || normalized.includes('/../')) {
     throw new Error('Path traversal is not allowed');
   }
   return normalized;
+};
+
+export const resolveExistingNasPath = async (rootPath: string, relativePath: string) => {
+  const { absolutePath, safeRelative } = resolveWithinNasRoot(rootPath, relativePath);
+  const [realRoot, realTarget] = await Promise.all([realpath(rootPath), realpath(absolutePath)]);
+  const relative = path.relative(realRoot, realTarget);
+  if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error('Path resolves outside configured NAS root');
+  }
+  return { absolutePath: realTarget, safeRelative };
 };
 
 export const resolveWithinNasRoot = (rootPath: string, relativePath: string) => {

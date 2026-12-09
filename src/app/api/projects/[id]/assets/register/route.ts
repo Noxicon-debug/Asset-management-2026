@@ -9,7 +9,7 @@ import {
   isProjectStageKey,
 } from '@/lib/project-types';
 import { getProjectSettings } from '@/lib/projects';
-import { resolveWithinNasRoot } from '@/lib/nas-storage';
+import { resolveExistingNasPath } from '@/lib/nas-storage';
 import { requireAuthUser } from '@/lib/route-auth';
 
 export async function POST(
@@ -61,7 +61,7 @@ export async function POST(
     }
 
     const settings = await getProjectSettings();
-    const { absolutePath, safeRelative } = resolveWithinNasRoot(
+    const { absolutePath, safeRelative } = await resolveExistingNasPath(
       settings.nasRootPath,
       nasRelativePath
     );

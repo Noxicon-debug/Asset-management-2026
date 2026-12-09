@@ -8,7 +8,7 @@ import {
   toAdminSettingsResponse,
   validateSettingsUpdate,
 } from '@/lib/app-settings';
-import { requireAdminUser, requireAuthUser } from '@/lib/route-auth';
+import { requireAdminUser } from '@/lib/route-auth';
 
 const SETTINGS_ID = 1;
 
@@ -34,7 +34,7 @@ const getSettings = async (): Promise<AppSettings> => {
 
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAuthUser(request);
+    const authCheck = await requireAdminUser(request);
     if (!authCheck.ok) return authCheck.response;
 
     const settings = await getSettings();

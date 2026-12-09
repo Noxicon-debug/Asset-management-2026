@@ -263,7 +263,7 @@ export default function PackagesPage() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
-          <p className="mt-4 text-white">Loading...</p>
+          <p className="mt-4 text-foreground">Loading...</p>
         </div>
       </div>
     );
@@ -276,7 +276,7 @@ export default function PackagesPage() {
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -294,21 +294,21 @@ export default function PackagesPage() {
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center gap-4 mb-6">
             <Link href="/dashboard">
-              <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+              <Button variant="ghost" size="icon" className="border-border text-foreground hover:bg-muted">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold flex items-center gap-2 text-white">
-                <Boxes className="h-8 w-8 text-[var(--ms5-green)]" />
+              <h1 className="text-3xl font-bold flex items-center gap-2 text-foreground">
+                <Boxes className="h-8 w-8 text-primary" />
                 Packages
               </h1>
-              <p className="text-white/70 mt-1">
+              <p className="text-muted-foreground mt-1">
                 Build reusable inventory packages from fixed assets and consumables.
               </p>
             </div>
             <Button
-              className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+              className="bg-primary hover:bg-primary/85 text-primary-foreground"
               onClick={openCreateDialog}
             >
               <Plus className="h-4 w-4 mr-2" />
@@ -316,49 +316,49 @@ export default function PackagesPage() {
             </Button>
           </div>
 
-          <Card className="mb-6 bg-black/40 backdrop-blur-md border-white/10">
+          <Card className="mb-6 bg-card border-border">
             <CardContent className="pt-6">
               <Input
                 placeholder="Search packages..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </CardContent>
           </Card>
 
-          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white">Package Library ({filteredPackages.length})</CardTitle>
+              <CardTitle className="text-foreground">Package Library ({filteredPackages.length})</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
                 <div className="space-y-4">
                   {[...Array(5)].map((_, i) => (
-                    <Skeleton key={i} className="h-16 w-full bg-white/10" />
+                    <Skeleton key={i} className="h-16 w-full bg-muted" />
                   ))}
                 </div>
               ) : filteredPackages.length === 0 ? (
-                <div className="text-center py-10 text-white/70">No packages found</div>
+                <div className="text-center py-10 text-muted-foreground">No packages found</div>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow className="border-white/10">
-                        <TableHead className="text-white/80">Name</TableHead>
-                        <TableHead className="text-white/80">Status</TableHead>
-                        <TableHead className="text-white/80">Components</TableHead>
-                        <TableHead className="text-white/80">Updated</TableHead>
-                        <TableHead className="text-right text-white/80">Actions</TableHead>
+                      <TableRow className="border-border">
+                        <TableHead className="text-muted-foreground">Name</TableHead>
+                        <TableHead className="text-muted-foreground">Status</TableHead>
+                        <TableHead className="text-muted-foreground">Components</TableHead>
+                        <TableHead className="text-muted-foreground">Updated</TableHead>
+                        <TableHead className="text-right text-muted-foreground">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {filteredPackages.map((pkg) => (
-                        <TableRow key={pkg.id} className="border-white/10">
-                          <TableCell className="text-white">
+                        <TableRow key={pkg.id} className="border-border">
+                          <TableCell className="text-foreground">
                             <div className="font-medium">{pkg.name}</div>
                             {pkg.description ? (
-                              <div className="text-xs text-white/60 mt-1">{pkg.description}</div>
+                              <div className="text-xs text-muted-foreground mt-1">{pkg.description}</div>
                             ) : null}
                           </TableCell>
                           <TableCell>
@@ -368,7 +368,7 @@ export default function PackagesPage() {
                               {pkg.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-white/80">
+                          <TableCell className="text-muted-foreground">
                             <div className="space-y-1">
                               {pkg.components.slice(0, 3).map((component) => (
                                 <div key={`${pkg.id}-${component.itemId}`} className="text-xs">
@@ -376,13 +376,13 @@ export default function PackagesPage() {
                                 </div>
                               ))}
                               {pkg.components.length > 3 ? (
-                                <div className="text-xs text-white/50">
+                                <div className="text-xs text-muted-foreground">
                                   +{pkg.components.length - 3} more
                                 </div>
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className="text-white/70 text-sm">
+                          <TableCell className="text-muted-foreground text-sm">
                             {new Date(pkg.updatedAt).toLocaleString()}
                           </TableCell>
                           <TableCell className="text-right">
@@ -390,7 +390,7 @@ export default function PackagesPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="text-white hover:bg-white/10"
+                                className="text-foreground hover:bg-muted"
                                 onClick={() => openEditDialog(pkg)}
                               >
                                 <Pencil className="h-4 w-4" />
@@ -398,7 +398,7 @@ export default function PackagesPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="text-white hover:bg-white/10"
+                                className="text-foreground hover:bg-muted"
                                 onClick={() => handleDelete(pkg)}
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -417,39 +417,39 @@ export default function PackagesPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-black/95 border-white/20 text-white">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-popover border-border text-foreground">
           <DialogHeader>
-            <DialogTitle className="text-white">
+            <DialogTitle className="text-foreground">
               {editingPackage ? 'Edit Package' : 'Create Package'}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
             <div className="grid gap-2">
-              <Label htmlFor="package-name" className="text-white">Package Name *</Label>
+              <Label htmlFor="package-name" className="text-foreground">Package Name *</Label>
               <Input
                 id="package-name"
                 value={formData.name}
                 onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
-                className="bg-white/10 border-white/20 text-white"
+                className="bg-muted border-border text-foreground"
                 required
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="package-desc" className="text-white">Description</Label>
+              <Label htmlFor="package-desc" className="text-foreground">Description</Label>
               <Input
                 id="package-desc"
                 value={formData.description}
                 onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
-                className="bg-white/10 border-white/20 text-white"
+                className="bg-muted border-border text-foreground"
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="package-status" className="text-white">Status</Label>
+              <Label htmlFor="package-status" className="text-foreground">Status</Label>
               <select
                 id="package-status"
                 value={formData.status}
                 onChange={(e) => setFormData((prev) => ({ ...prev, status: e.target.value }))}
-                className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -458,12 +458,12 @@ export default function PackagesPage() {
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label className="text-white">Components *</Label>
+                <Label className="text-foreground">Components *</Label>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                   onClick={() => setComponents((prev) => [...prev, { itemId: '', quantity: '1' }])}
                 >
                   <Plus className="h-3 w-3 mr-1" />
@@ -474,7 +474,7 @@ export default function PackagesPage() {
               {components.map((component, index) => (
                 <div key={index} className="grid grid-cols-12 gap-2 items-end">
                   <div className="col-span-7">
-                    <Label className="text-xs text-white/70">Inventory Item</Label>
+                    <Label className="text-xs text-muted-foreground">Inventory Item</Label>
                     <select
                       value={component.itemId}
                       onChange={(e) =>
@@ -484,7 +484,7 @@ export default function PackagesPage() {
                           )
                         )
                       }
-                      className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                      className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                     >
                       <option value="">Select item...</option>
                       {inventoryOptions.map((option) => (
@@ -495,7 +495,7 @@ export default function PackagesPage() {
                     </select>
                   </div>
                   <div className="col-span-3">
-                    <Label className="text-xs text-white/70">Qty</Label>
+                    <Label className="text-xs text-muted-foreground">Qty</Label>
                     <Input
                       type="number"
                       min="1"
@@ -507,7 +507,7 @@ export default function PackagesPage() {
                           )
                         )
                       }
-                      className="bg-white/10 border-white/20 text-white"
+                      className="bg-muted border-border text-foreground"
                     />
                   </div>
                   <div className="col-span-2">
@@ -515,7 +515,7 @@ export default function PackagesPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="text-white hover:bg-white/10"
+                      className="text-foreground hover:bg-muted"
                       disabled={components.length === 1}
                       onClick={() =>
                         setComponents((prev) => prev.filter((_, entryIndex) => entryIndex !== index))
@@ -532,7 +532,7 @@ export default function PackagesPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="border-white/20 text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted"
                 onClick={() => {
                   setDialogOpen(false);
                   resetForm();
@@ -542,7 +542,7 @@ export default function PackagesPage() {
               </Button>
               <Button
                 type="submit"
-                className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white"
+                className="bg-primary hover:bg-primary/85 text-primary-foreground"
               >
                 {editingPackage ? 'Update Package' : 'Create Package'}
               </Button>

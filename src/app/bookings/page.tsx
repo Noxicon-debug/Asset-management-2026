@@ -612,12 +612,12 @@ export default function BookingOperationsPage() {
         className="min-h-screen flex items-center justify-center"
         style={{
           background:
-            'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+            'var(--workspace-background)',
         }}
       >
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
-          <p className="mt-4 text-white">Loading booking operations...</p>
+          <p className="mt-4 text-foreground">Loading booking operations...</p>
         </div>
       </div>
     );
@@ -630,7 +630,7 @@ export default function BookingOperationsPage() {
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -648,22 +648,22 @@ export default function BookingOperationsPage() {
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="flex items-center gap-4">
             <Link href="/dashboard">
-              <Button variant="ghost" size="icon" className="border-white/20 text-white hover:bg-white/10">
+              <Button variant="ghost" size="icon" className="border-border text-foreground hover:bg-muted">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold flex items-center gap-2 text-white">
-                <BookOpenCheck className="h-8 w-8 text-[var(--ms5-green)]" />
+              <h1 className="text-3xl font-bold flex items-center gap-2 text-foreground">
+                <BookOpenCheck className="h-8 w-8 text-primary" />
                 Booking Operations
               </h1>
-              <p className="text-white/70 mt-1">
+              <p className="text-muted-foreground mt-1">
                 Manage lifecycle, participants, checklist, activity timeline, and external calendar/Teams links.
               </p>
             </div>
             <Button
               variant="outline"
-              className="border-white/20 text-white hover:bg-white/10"
+              className="border-border text-foreground hover:bg-muted"
               onClick={() => handleSync(true)}
               disabled={syncing || !anyProviderEnabled}
             >
@@ -672,19 +672,19 @@ export default function BookingOperationsPage() {
             </Button>
             <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
               <DialogTrigger asChild>
-                <Button className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                <Button className="bg-primary hover:bg-primary/85 text-primary-foreground">
                   <Plus className="h-4 w-4 mr-2" />
                   New Booking
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-2xl bg-black/95 border-white/20 text-white">
+              <DialogContent className="max-w-2xl bg-popover border-border text-foreground">
                 <DialogHeader>
-                  <DialogTitle className="text-white">Create Booking</DialogTitle>
+                  <DialogTitle className="text-foreground">Create Booking</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleCreate} className="space-y-4">
                   <div className="grid md:grid-cols-2 gap-4">
                     <div className="grid gap-2">
-                      <Label className="text-white">Target Type</Label>
+                      <Label className="text-foreground">Target Type</Label>
                       <select
                         value={createForm.targetType}
                         onChange={(e) =>
@@ -693,18 +693,18 @@ export default function BookingOperationsPage() {
                             targetType: e.target.value as 'asset' | 'package',
                           }))
                         }
-                        className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                        className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                       >
                         <option value="asset">Asset</option>
                         <option value="package">Package</option>
                       </select>
                     </div>
                     <div className="grid gap-2">
-                      <Label className="text-white">Customer</Label>
+                      <Label className="text-foreground">Customer</Label>
                       <select
                         value={createForm.customerId}
                         onChange={(e) => setCreateForm((prev) => ({ ...prev, customerId: e.target.value }))}
-                        className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                        className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                         required
                       >
                         <option value="">Select customer...</option>
@@ -717,11 +717,11 @@ export default function BookingOperationsPage() {
                     </div>
                     {createForm.targetType === 'asset' ? (
                       <div className="grid gap-2 md:col-span-2">
-                        <Label className="text-white">Asset</Label>
+                        <Label className="text-foreground">Asset</Label>
                         <select
                           value={createForm.itemId}
                           onChange={(e) => setCreateForm((prev) => ({ ...prev, itemId: e.target.value }))}
-                          className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                          className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                           required
                         >
                           <option value="">Select asset...</option>
@@ -736,11 +736,11 @@ export default function BookingOperationsPage() {
                       </div>
                     ) : (
                       <div className="grid gap-2 md:col-span-2">
-                        <Label className="text-white">Package</Label>
+                        <Label className="text-foreground">Package</Label>
                         <select
                           value={createForm.packageId}
                           onChange={(e) => setCreateForm((prev) => ({ ...prev, packageId: e.target.value }))}
-                          className="w-full h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                          className="w-full h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                           required
                         >
                           <option value="">Select package...</option>
@@ -755,36 +755,36 @@ export default function BookingOperationsPage() {
                       </div>
                     )}
                     <div className="grid gap-2">
-                      <Label className="text-white">Start</Label>
+                      <Label className="text-foreground">Start</Label>
                       <Input
                         type="datetime-local"
                         value={createForm.startDate}
                         onChange={(e) => setCreateForm((prev) => ({ ...prev, startDate: e.target.value }))}
-                        className="bg-white/10 border-white/20 text-white"
+                        className="bg-muted border-border text-foreground"
                         required
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label className="text-white">End</Label>
+                      <Label className="text-foreground">End</Label>
                       <Input
                         type="datetime-local"
                         value={createForm.endDate}
                         onChange={(e) => setCreateForm((prev) => ({ ...prev, endDate: e.target.value }))}
-                        className="bg-white/10 border-white/20 text-white"
+                        className="bg-muted border-border text-foreground"
                         required
                       />
                     </div>
                   </div>
                   <div className="grid gap-2">
-                    <Label className="text-white">Notes</Label>
+                    <Label className="text-foreground">Notes</Label>
                     <Input
                       value={createForm.notes}
                       onChange={(e) => setCreateForm((prev) => ({ ...prev, notes: e.target.value }))}
-                      className="bg-white/10 border-white/20 text-white"
+                      className="bg-muted border-border text-foreground"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-white">Providers</Label>
+                    <Label className="text-foreground">Providers</Label>
                     <div className="flex gap-4">
                       {(['google', 'microsoft'] as const).map((provider) => (
                         <label
@@ -792,11 +792,11 @@ export default function BookingOperationsPage() {
                           className={`flex items-center gap-2 text-sm ${
                             provider === 'google'
                               ? canUseGoogle
-                                ? 'text-white'
-                                : 'text-white/40'
+                                ? 'text-foreground'
+                                : 'text-muted-foreground'
                               : canUseMicrosoft
-                                ? 'text-white'
-                                : 'text-white/40'
+                                ? 'text-foreground'
+                                : 'text-muted-foreground'
                           }`}
                         >
                           <input
@@ -819,11 +819,11 @@ export default function BookingOperationsPage() {
                         </label>
                       ))}
                     </div>
-                    <p className="text-xs text-white/60">
+                    <p className="text-xs text-muted-foreground">
                       Auto-sync interval: {Math.max(10, settings.bookingSyncIntervalSeconds || 60)}s
                     </p>
                     {!anyProviderEnabled ? (
-                      <p className="text-xs text-yellow-300">
+                      <p className="text-xs text-yellow-800 dark:text-yellow-300">
                         Provider links are disabled in settings. Enable Google and/or Microsoft to attach external meetings.
                       </p>
                     ) : null}
@@ -832,7 +832,7 @@ export default function BookingOperationsPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="border-white/20 text-white hover:bg-white/10"
+                      className="border-border text-foreground hover:bg-muted"
                       onClick={() => {
                         setCreateDialogOpen(false);
                         resetCreateForm();
@@ -840,7 +840,7 @@ export default function BookingOperationsPage() {
                     >
                       Cancel
                     </Button>
-                    <Button type="submit" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                    <Button type="submit" className="bg-primary hover:bg-primary/85 text-primary-foreground">
                       Create Booking
                     </Button>
                   </div>
@@ -855,17 +855,17 @@ export default function BookingOperationsPage() {
                 type="button"
                 key={status}
                 onClick={() => setFilterStatus((prev) => (prev === status ? 'all' : status))}
-                className="rounded-md border px-3 py-2 text-left transition-colors border-white/20 bg-black/30 hover:bg-black/50"
+                className="rounded-md border px-3 py-2 text-left transition-colors border-border bg-muted hover:bg-muted"
               >
-                <p className="text-xs text-white/60">{statusLabels[status]}</p>
-                <p className="text-xl font-semibold text-white">{countsByStatus[status]}</p>
+                <p className="text-xs text-muted-foreground">{statusLabels[status]}</p>
+                <p className="text-xl font-semibold text-foreground">{countsByStatus[status]}</p>
               </button>
             ))}
           </div>
 
-          <Card className="bg-black/40 backdrop-blur-md border-white/10">
+          <Card className="bg-card border-border">
             <CardHeader>
-              <CardTitle className="text-white text-base">Scan Check-In / Check-Out</CardTitle>
+              <CardTitle className="text-foreground text-base">Scan Check-In / Check-Out</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -874,7 +874,7 @@ export default function BookingOperationsPage() {
                   onChange={(event) =>
                     setScannerAction(event.target.value as 'checkin' | 'checkout')
                   }
-                  className="h-10 px-3 rounded-md border border-white/20 bg-white/10 text-white"
+                  className="h-10 px-3 rounded-md border border-border bg-muted text-foreground"
                 >
                   <option value="checkin">Check-In</option>
                   <option value="checkout">Check-Out</option>
@@ -888,14 +888,14 @@ export default function BookingOperationsPage() {
                     event.preventDefault();
                     void resolveScanCandidates(scannedBarcodeInput, scannerAction);
                   }}
-                  className="max-w-sm bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                  className="max-w-sm bg-muted border-border text-foreground placeholder:text-muted-foreground"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => void resolveScanCandidates(scannedBarcodeInput, scannerAction)}
                   disabled={scanLoading}
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   {scanLoading ? 'Resolving...' : 'Resolve'}
                 </Button>
@@ -903,13 +903,13 @@ export default function BookingOperationsPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setScannerOpen(true)}
-                  className="border-white/20 text-white hover:bg-white/10"
+                  className="border-border text-foreground hover:bg-muted"
                 >
                   <Camera className="h-4 w-4 mr-2" />
                   Scan Barcode
                 </Button>
               </div>
-              <p className="text-xs text-white/60">
+              <p className="text-xs text-muted-foreground">
                 Asset barcode matches direct bookings. Package bookings match component barcodes and
                 show a candidate picker when multiple bookings qualify.
               </p>
@@ -917,19 +917,19 @@ export default function BookingOperationsPage() {
           </Card>
 
           <div className="grid lg:grid-cols-5 gap-4">
-            <Card className="lg:col-span-2 bg-black/40 backdrop-blur-md border-white/10">
+            <Card className="lg:col-span-2 bg-card border-border">
               <CardHeader className="space-y-3">
-                <CardTitle className="text-white">Bookings</CardTitle>
+                <CardTitle className="text-foreground">Bookings</CardTitle>
                 <Input
                   placeholder="Search bookings..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                 />
               </CardHeader>
               <CardContent className="space-y-2 max-h-[680px] overflow-y-auto">
                 {filteredBookings.length === 0 ? (
-                  <div className="text-sm text-white/70 py-6 text-center">No bookings found.</div>
+                  <div className="text-sm text-muted-foreground py-6 text-center">No bookings found.</div>
                 ) : (
                   filteredBookings.map((entry) => {
                     const targetName =
@@ -942,27 +942,27 @@ export default function BookingOperationsPage() {
                         type="button"
                         className={`w-full text-left p-3 rounded-md border transition-colors ${
                           selectedId === entry.booking.id
-                            ? 'border-[var(--ms5-green)] bg-black/60'
-                            : 'border-white/10 hover:bg-black/50'
+                            ? 'border-[var(--ms5-green)] bg-muted'
+                            : 'border-border hover:bg-muted'
                         }`}
                         onClick={() => setSelectedId(entry.booking.id)}
                       >
                         <div className="flex items-center justify-between">
-                          <p className="text-sm font-medium text-white">#{entry.booking.id}</p>
+                          <p className="text-sm font-medium text-foreground">#{entry.booking.id}</p>
                           <Badge variant="secondary">{statusLabels[entry.booking.status]}</Badge>
                         </div>
-                        <p className="text-sm text-white mt-1">{entry.customer?.name || 'Unknown customer'}</p>
-                        <p className="text-xs text-white/70 mt-1">{targetName}</p>
+                        <p className="text-sm text-foreground mt-1">{entry.customer?.name || 'Unknown customer'}</p>
+                        <p className="text-xs text-muted-foreground mt-1">{targetName}</p>
                         {entry.project ? (
-                          <p className="text-xs text-[var(--ms5-green)] mt-1">
+                          <p className="text-xs text-primary mt-1">
                             Project: {entry.project.projectCode}
                           </p>
                         ) : null}
-                        <p className="text-xs text-white/60 mt-1">
+                        <p className="text-xs text-muted-foreground mt-1">
                           Expenses: {settings.financeCurrencyCode}{' '}
                           {(entry.finance.totalExpenseCents / 100).toFixed(2)} ({entry.finance.expenseCount})
                         </p>
-                        <p className="text-xs text-white/50 mt-1">
+                        <p className="text-xs text-muted-foreground mt-1">
                           {new Date(entry.booking.startDate).toLocaleString()}
                         </p>
                       </button>
@@ -974,22 +974,22 @@ export default function BookingOperationsPage() {
 
             <div className="lg:col-span-3 space-y-4">
               {!selectedBooking ? (
-                <Card className="bg-black/40 backdrop-blur-md border-white/10">
-                  <CardContent className="py-12 text-center text-white/70">
+                <Card className="bg-card border-border">
+                  <CardContent className="py-12 text-center text-muted-foreground">
                     Select a booking to view details.
                   </CardContent>
                 </Card>
               ) : (
                 <>
-                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                  <Card className="bg-card border-border">
                     <CardHeader>
-                      <CardTitle className="text-white flex items-center justify-between gap-3">
+                      <CardTitle className="text-foreground flex items-center justify-between gap-3">
                         <span className="flex items-center gap-2">
                           Booking #{selectedBooking.booking.id}
                           {selectedBooking.project ? (
                             <Link
                               href={`/projects`}
-                              className="text-xs underline text-[var(--ms5-green)]"
+                              className="text-xs underline text-primary"
                             >
                               {selectedBooking.project.projectCode}
                             </Link>
@@ -1001,28 +1001,28 @@ export default function BookingOperationsPage() {
                     <CardContent className="space-y-4">
                       <div className="grid md:grid-cols-2 gap-3 text-sm">
                         <div>
-                          <p className="text-white/60">Customer</p>
-                          <p className="text-white">{selectedBooking.customer?.name || 'Unknown'}</p>
+                          <p className="text-muted-foreground">Customer</p>
+                          <p className="text-foreground">{selectedBooking.customer?.name || 'Unknown'}</p>
                         </div>
                         <div>
-                          <p className="text-white/60">Target</p>
-                          <p className="text-white">
+                          <p className="text-muted-foreground">Target</p>
+                          <p className="text-foreground">
                             {selectedBooking.target.type === 'asset'
                               ? selectedBooking.target.item?.name || 'Asset'
                               : selectedBooking.target.package?.name || 'Package'}
                           </p>
                         </div>
                         <div>
-                          <p className="text-white/60">Start</p>
-                          <p className="text-white">{new Date(selectedBooking.booking.startDate).toLocaleString()}</p>
+                          <p className="text-muted-foreground">Start</p>
+                          <p className="text-foreground">{new Date(selectedBooking.booking.startDate).toLocaleString()}</p>
                         </div>
                         <div>
-                          <p className="text-white/60">End</p>
-                          <p className="text-white">{new Date(selectedBooking.booking.endDate).toLocaleString()}</p>
+                          <p className="text-muted-foreground">End</p>
+                          <p className="text-foreground">{new Date(selectedBooking.booking.endDate).toLocaleString()}</p>
                         </div>
                         <div>
-                          <p className="text-white/60">Linked Expenses</p>
-                          <p className="text-white">
+                          <p className="text-muted-foreground">Linked Expenses</p>
+                          <p className="text-foreground">
                             {settings.financeCurrencyCode}{' '}
                             {(selectedBooking.finance.totalExpenseCents / 100).toFixed(2)} (
                             {selectedBooking.finance.expenseCount})
@@ -1031,8 +1031,8 @@ export default function BookingOperationsPage() {
                       </div>
                       {selectedBooking.booking.notes ? (
                         <div>
-                          <p className="text-white/60 text-sm">Notes</p>
-                          <p className="text-white text-sm">{selectedBooking.booking.notes}</p>
+                          <p className="text-muted-foreground text-sm">Notes</p>
+                          <p className="text-foreground text-sm">{selectedBooking.booking.notes}</p>
                         </div>
                       ) : null}
                       <div className="flex flex-wrap gap-2">
@@ -1041,7 +1041,7 @@ export default function BookingOperationsPage() {
                             key={status}
                             variant="outline"
                             size="sm"
-                            className="border-white/20 text-white hover:bg-white/10"
+                            className="border-border text-foreground hover:bg-muted"
                             onClick={() => handleStatusChange(status)}
                           >
                             Move to {statusLabels[status]}
@@ -1052,9 +1052,9 @@ export default function BookingOperationsPage() {
                   </Card>
 
                   <div className="grid md:grid-cols-2 gap-4">
-                    <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                    <Card className="bg-card border-border">
                       <CardHeader>
-                        <CardTitle className="text-white text-base flex items-center gap-2">
+                        <CardTitle className="text-foreground text-base flex items-center gap-2">
                           <Users className="h-4 w-4" />
                           Participants ({selectedBooking.participants.length})
                         </CardTitle>
@@ -1065,32 +1065,32 @@ export default function BookingOperationsPage() {
                             placeholder="Name"
                             value={participantForm.name}
                             onChange={(e) => setParticipantForm((prev) => ({ ...prev, name: e.target.value }))}
-                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                           />
                           <Input
                             placeholder="Email"
                             value={participantForm.email}
                             onChange={(e) => setParticipantForm((prev) => ({ ...prev, email: e.target.value }))}
-                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                           />
-                          <Button type="submit" size="sm" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                          <Button type="submit" size="sm" className="bg-primary hover:bg-primary/85 text-primary-foreground">
                             Add Participant
                           </Button>
                         </form>
                         <div className="space-y-2">
                           {selectedBooking.participants.map((participant) => (
-                            <div key={participant.id} className="rounded-md border border-white/10 p-2">
-                              <p className="text-sm text-white">{participant.name}</p>
-                              <p className="text-xs text-white/70">{participant.email}</p>
+                            <div key={participant.id} className="rounded-md border border-border p-2">
+                              <p className="text-sm text-foreground">{participant.name}</p>
+                              <p className="text-xs text-muted-foreground">{participant.email}</p>
                             </div>
                           ))}
                         </div>
                       </CardContent>
                     </Card>
 
-                    <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                    <Card className="bg-card border-border">
                       <CardHeader>
-                        <CardTitle className="text-white text-base">
+                        <CardTitle className="text-foreground text-base">
                           Checklist ({selectedBooking.checklist.completed}/{selectedBooking.checklist.total})
                         </CardTitle>
                       </CardHeader>
@@ -1100,29 +1100,29 @@ export default function BookingOperationsPage() {
                             placeholder="Checklist item..."
                             value={checklistTitle}
                             onChange={(e) => setChecklistTitle(e.target.value)}
-                            className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                           />
-                          <Button type="submit" size="sm" className="bg-[var(--ms5-green)] hover:bg-[var(--ms5-green-dark)] text-white">
+                          <Button type="submit" size="sm" className="bg-primary hover:bg-primary/85 text-primary-foreground">
                             Add
                           </Button>
                         </form>
                         <div className="space-y-2">
                           {selectedBooking.checklist.items.length === 0 ? (
-                            <p className="text-sm text-white/70">No checklist items yet.</p>
+                            <p className="text-sm text-muted-foreground">No checklist items yet.</p>
                           ) : (
                             selectedBooking.checklist.items.map((item) => (
                               <button
                                 key={item.id}
                                 type="button"
-                                className="w-full rounded-md border border-white/10 p-2 text-left flex items-center gap-2 hover:bg-white/5"
+                                className="w-full rounded-md border border-border p-2 text-left flex items-center gap-2 hover:bg-white/5"
                                 onClick={() => toggleChecklistItem(item.id, item.isCompleted)}
                               >
                                 {item.isCompleted ? (
-                                  <CheckCircle2 className="h-4 w-4 text-green-400" />
+                                  <CheckCircle2 className="h-4 w-4 text-green-800 dark:text-green-400" />
                                 ) : (
-                                  <Circle className="h-4 w-4 text-white/50" />
+                                  <Circle className="h-4 w-4 text-muted-foreground" />
                                 )}
-                                <span className={`text-sm ${item.isCompleted ? 'text-white/60 line-through' : 'text-white'}`}>
+                                <span className={`text-sm ${item.isCompleted ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
                                   {item.title}
                                 </span>
                               </button>
@@ -1133,18 +1133,18 @@ export default function BookingOperationsPage() {
                     </Card>
                   </div>
 
-                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                  <Card className="bg-card border-border">
                     <CardHeader>
-                      <CardTitle className="text-white text-base">External Links</CardTitle>
+                      <CardTitle className="text-foreground text-base">External Links</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2">
                       {selectedBooking.externalLinks.length === 0 ? (
-                        <p className="text-sm text-white/70">No provider links attached.</p>
+                        <p className="text-sm text-muted-foreground">No provider links attached.</p>
                       ) : (
                         selectedBooking.externalLinks.map((link) => (
-                          <div key={link.id} className="rounded-md border border-white/10 p-3">
+                          <div key={link.id} className="rounded-md border border-border p-3">
                             <div className="flex items-center justify-between">
-                              <p className="text-sm text-white">
+                              <p className="text-sm text-foreground">
                                 {link.provider === 'google' ? 'Google Calendar' : 'Microsoft Teams'}
                               </p>
                               <Badge variant={link.syncStatus === 'synced' ? 'default' : 'secondary'}>
@@ -1153,18 +1153,18 @@ export default function BookingOperationsPage() {
                             </div>
                             <div className="mt-2 flex flex-wrap gap-3 text-xs">
                               {link.webUrl ? (
-                                <a href={link.webUrl} target="_blank" rel="noreferrer" className="text-[var(--ms5-green)] underline">
+                                <a href={link.webUrl} target="_blank" rel="noreferrer" className="text-primary underline">
                                   Open Event
                                 </a>
                               ) : null}
                               {link.joinUrl ? (
-                                <a href={link.joinUrl} target="_blank" rel="noreferrer" className="text-[var(--ms5-green)] underline">
+                                <a href={link.joinUrl} target="_blank" rel="noreferrer" className="text-primary underline">
                                   Join Meeting
                                 </a>
                               ) : null}
                             </div>
                             {link.lastError ? (
-                              <p className="text-xs text-red-300 mt-2">{link.lastError}</p>
+                              <p className="text-xs text-red-800 dark:text-red-300 mt-2">{link.lastError}</p>
                             ) : null}
                           </div>
                         ))
@@ -1172,21 +1172,21 @@ export default function BookingOperationsPage() {
                     </CardContent>
                   </Card>
 
-                  <Card className="bg-black/40 backdrop-blur-md border-white/10">
+                  <Card className="bg-card border-border">
                     <CardHeader>
-                      <CardTitle className="text-white text-base flex items-center gap-2">
+                      <CardTitle className="text-foreground text-base flex items-center gap-2">
                         <Clock3 className="h-4 w-4" />
                         Activity Timeline
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2 max-h-[280px] overflow-y-auto">
                       {selectedBooking.activity.length === 0 ? (
-                        <p className="text-sm text-white/70">No activity yet.</p>
+                        <p className="text-sm text-muted-foreground">No activity yet.</p>
                       ) : (
                         selectedBooking.activity.map((entry) => (
-                          <div key={entry.id} className="rounded-md border border-white/10 p-2">
-                            <p className="text-sm text-white">{entry.message}</p>
-                            <p className="text-xs text-white/60 mt-1">
+                          <div key={entry.id} className="rounded-md border border-border p-2">
+                            <p className="text-sm text-foreground">{entry.message}</p>
+                            <p className="text-xs text-muted-foreground mt-1">
                               {new Date(entry.createdAt).toLocaleString()} • {entry.eventType}
                             </p>
                           </div>
@@ -1202,16 +1202,16 @@ export default function BookingOperationsPage() {
       </div>
 
       <Dialog open={candidateDialogOpen} onOpenChange={setCandidateDialogOpen}>
-        <DialogContent className="max-w-2xl bg-black/95 border-white/20 text-white">
+        <DialogContent className="max-w-2xl bg-popover border-border text-foreground">
           <DialogHeader>
-            <DialogTitle className="text-white">Select Booking Candidate</DialogTitle>
+            <DialogTitle className="text-foreground">Select Booking Candidate</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 max-h-[60vh] overflow-y-auto">
             {scanResolution?.candidates.map((candidate) => (
               <button
                 key={candidate.bookingId}
                 type="button"
-                className="w-full text-left rounded-md border border-white/20 p-3 hover:bg-white/5"
+                className="w-full text-left rounded-md border border-border p-3 hover:bg-white/5"
                 onClick={() => void handleCandidateSelection(candidate)}
                 disabled={scanLoading}
               >
@@ -1221,11 +1221,11 @@ export default function BookingOperationsPage() {
                   </p>
                   <Badge variant="secondary">{statusLabels[candidate.status]}</Badge>
                 </div>
-                <p className="text-xs text-white/70 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Target: {candidate.targetName}
                   {candidate.componentName ? ` (Component: ${candidate.componentName})` : ''}
                 </p>
-                <p className="text-xs text-white/60 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {new Date(candidate.startDate).toLocaleString()} -{' '}
                   {new Date(candidate.endDate).toLocaleString()}
                 </p>

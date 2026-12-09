@@ -6,7 +6,9 @@ import { requireAdminUser } from '@/lib/route-auth';
 
 export const runtime = 'nodejs';
 
-const csvEscape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+import { escapeSpreadsheetFormula } from '@/lib/inventory-files';
+
+const csvEscape = (value: string) => `"${escapeSpreadsheetFormula(value).replace(/"/g, '""')}"`;
 
 export async function GET(
   request: NextRequest,

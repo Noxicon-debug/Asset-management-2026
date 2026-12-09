@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,24 +48,7 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -89,24 +72,7 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -148,4 +114,206 @@
 /* Hide Next.js error overlay portal */
 nextjs-portal {
   display: none !important;
+}
+/* Material color roles derived from the workspace accent and active theme. */
+:root {
+  color-scheme: light;
+  --background: #f3f7f5;
+  --foreground: #152822;
+  --card: #fcfefc;
+  --card-foreground: var(--foreground);
+  --popover: #f5faf7;
+  --popover-foreground: var(--foreground);
+  --primary: color-mix(in srgb, var(--app-accent-color) 36%, #092b23);
+  --primary-foreground: #ffffff;
+  --secondary: color-mix(in srgb, var(--app-accent-color) 16%, #edf6f1);
+  --secondary-foreground: #143c30;
+  --muted: #eaf1ed;
+  --muted-foreground: #4c6159;
+  --accent: var(--secondary);
+  --accent-foreground: var(--secondary-foreground);
+  --border: #d8e4de;
+  --input: #859a90;
+  --ring: var(--primary);
+  --workspace-background:
+    radial-gradient(ellipse at 90% 8%, color-mix(in srgb, var(--app-bg-gradient-from) 20%, transparent), transparent 52%),
+    radial-gradient(ellipse at 0% 46%, color-mix(in srgb, var(--app-bg-gradient-to) 10%, transparent), transparent 55%),
+    var(--background);
+  --glass-fill: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-edge: color-mix(in srgb, var(--card) 65%, var(--border));
+  --glass-shadow: 0 12px 36px rgb(19 58 45 / 9%);
+  --surface-shadow: 0 3px 12px rgb(19 58 45 / 5%);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #101a19;
+  --foreground: #e5f0ec;
+  --card: #192724;
+  --card-foreground: var(--foreground);
+  --popover: #22322e;
+  --popover-foreground: var(--foreground);
+  --primary: color-mix(in srgb, var(--app-accent-color) 37%, #b6f8df);
+  --primary-foreground: #0a251d;
+  --secondary: color-mix(in srgb, var(--app-accent-color) 19%, #263832);
+  --secondary-foreground: #d6f0e5;
+  --muted: #23342f;
+  --muted-foreground: #b3c7bf;
+  --accent: var(--secondary);
+  --accent-foreground: var(--secondary-foreground);
+  --border: #354b44;
+  --input: #829b91;
+  --ring: var(--primary);
+  --glass-fill: color-mix(in srgb, var(--card) 76%, transparent);
+  --glass-edge: color-mix(in srgb, var(--border) 85%, var(--foreground));
+  --glass-shadow: 0 12px 36px rgb(0 0 0 / 24%);
+  --surface-shadow: 0 3px 12px rgb(0 0 0 / 14%);
+}
+
+.workspace-shell {
+  background: var(--workspace-background) fixed;
+}
+
+.glass-panel,
+.glass-navigation,
+.toaster [data-sonner-toast][data-styled="true"] {
+  background: var(--card);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .glass-panel,
+  .glass-navigation,
+  .toaster [data-sonner-toast][data-styled="true"] {
+    background: var(--glass-fill);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass-panel,
+  .glass-navigation,
+  .toaster [data-sonner-toast][data-styled="true"] {
+    background: var(--card);
+    backdrop-filter: none;
+  }
+}
+
+.glass-panel {
+  border-radius: calc(var(--radius) + 1rem);
+}
+
+.toaster [data-sonner-toast][data-styled="true"] {
+  border-radius: 1rem;
+  color: var(--foreground);
+}
+
+[data-slot="card"]:not(.glass-panel) {
+  box-shadow: var(--surface-shadow);
+}
+
+:is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], .workspace-shell select) {
+  background-color: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) + 0.125rem);
+}
+
+:is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], .workspace-shell select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.workspace-shell select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.95rem center, right 0.65rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  color: var(--foreground);
+  background: var(--popover);
+  border-radius: calc(var(--radius) + 1rem);
+  border-color: var(--border);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 25%);
+}
+
+[data-slot="table-container"] {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 0.25rem);
+  background: var(--card);
+  max-width: 100%;
+}
+
+[data-slot="table-header"] {
+  background: var(--muted);
+}
+
+[data-slot="table-head"] {
+  height: 3rem;
+  padding-inline: 1rem;
+  font-weight: 650;
+}
+
+[data-slot="table-cell"] {
+  padding: 0.75rem 1rem;
+}
+
+[data-slot="table-row"]:focus-within,
+[data-slot="table-body"] [data-slot="table-row"]:hover {
+  background: color-mix(in srgb, var(--secondary) 58%, var(--card));
+}
+
+[data-slot="tabs-list"] {
+  border-radius: 999px;
+}
+
+[data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border-radius: 999px;
+}
+
+[data-slot="button"]:focus-visible,
+.workspace-nav-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.workspace-hero {
+  border-radius: calc(var(--radius) + 1.5rem);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(ellipse at 85% 20%, color-mix(in srgb, var(--primary) 17%, transparent), transparent 60%),
+    var(--card);
+  box-shadow: var(--surface-shadow);
+}
+.dashboard-kpis [data-slot="card-header"] > svg {
+  box-sizing: content-box;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--secondary);
+  color: var(--primary);
+}
+
+@media (forced-colors: active) {
+  .glass-panel,
+  .glass-navigation,
+  .toaster [data-sonner-toast][data-styled="true"] {
+    background: Canvas;
+    border-color: CanvasText;
+    backdrop-filter: none;
+  }
 }

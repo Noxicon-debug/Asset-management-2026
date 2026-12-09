@@ -39,17 +39,6 @@ const radiusMap = {
   lg: '0.9rem',
 } as const;
 
-const getBearerAuthHeader = (): Record<string, string> => {
-  if (typeof window === 'undefined') return {};
-  const token = window.localStorage.getItem('bearer_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
-const hasBearerToken = () => {
-  if (typeof window === 'undefined') return false;
-  return !!window.localStorage.getItem('bearer_token');
-};
-
 const applySettingsToRoot = (settings: AppSettings) => {
   const root = document.documentElement;
   const gradientFrom = settings.backgroundGradientFrom || DEFAULT_APP_SETTINGS.backgroundGradientFrom;
@@ -97,9 +86,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   const refreshSettings = useCallback(async () => {
     setIsLoading(true);
     try {
-      const adminResponse = await fetch('/api/settings/admin', {
-        headers: hasBearerToken() ? getBearerAuthHeader() : undefined,
-      });
+      const adminResponse = await fetch('/api/settings/admin');
 
       if (adminResponse.ok) {
         const payload = await adminResponse.json();
@@ -126,7 +113,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...getBearerAuthHeader(),
+
         },
         body: JSON.stringify(payload),
       });
@@ -156,7 +143,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
       formData.append('target', target);
       const response = await fetch('/api/settings/upload', {
         method: 'POST',
-        headers: getBearerAuthHeader(),
+
         body: formData,
       });
       const body = await response.json();

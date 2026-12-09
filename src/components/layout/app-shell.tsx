@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="workspace-shell min-h-screen">
       {(settings.maintenanceMode || settings.readOnlyMode) && (
         <div className="border-b border-amber-500/40 bg-amber-100/80 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
           {settings.maintenanceBanner?.trim()
@@ -34,25 +34,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : 'Read-only mode enabled. Non-admin write actions are blocked.'}
         </div>
       )}
-      <div className="md:hidden border-b border-border px-3 py-2 flex items-center justify-between bg-card/60 backdrop-blur-sm sticky top-0 z-40">
+      <div className="glass-navigation sticky top-0 z-40 flex items-center gap-3 px-3 py-2 md:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" size="icon">
+            <Button variant="ghost" size="icon" aria-label="Open navigation">
               <Menu className="h-4 w-4" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="p-0 w-80">
+          <SheetContent side="left" className="w-80 max-w-[calc(100%-2rem)] p-0">
             <SheetHeader className="sr-only">
               <SheetTitle>Navigation</SheetTitle>
             </SheetHeader>
             <AppSidebarTabs onNavigate={() => setMobileOpen(false)} />
           </SheetContent>
         </Sheet>
+        <span className="truncate text-sm font-semibold">{settings.appName}</span>
       </div>
 
       <div className="flex min-h-screen">
-        <aside className="hidden md:block w-72 shrink-0">
-          <div className="sticky top-0 h-screen">
+        <aside className="hidden md:block w-56 shrink-0 xl:w-64">
+          <div className="sticky top-0 h-dvh p-3">
             <AppSidebarTabs />
           </div>
         </aside>

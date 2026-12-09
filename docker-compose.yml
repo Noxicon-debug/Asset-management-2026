@@ -2,9 +2,10 @@ services:
   db:
     image: postgres:16-alpine
     container_name: inventory-db
+    env_file:
+      - .env.docker
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=app_db
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -22,7 +23,6 @@ services:
     env_file:
       - .env.docker
     environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
       - SYNC_WORKER_TARGET_URL=http://web:3000
       - APP_DEPLOYMENT_MODE=${APP_DEPLOYMENT_MODE:-standalone}
       - APP_INSTANCE_ID=${APP_INSTANCE_ID:-local-instance}
@@ -58,7 +58,6 @@ services:
     env_file:
       - .env.docker
     environment:
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/app_db
       - SYNC_WORKER_TARGET_URL=http://web:3000
       - APP_DEPLOYMENT_MODE=${APP_DEPLOYMENT_MODE:-standalone}
       - APP_INSTANCE_ID=${APP_INSTANCE_ID:-local-instance}

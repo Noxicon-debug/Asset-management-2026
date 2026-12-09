@@ -275,11 +275,7 @@ export default function SettingsPage() {
       }
 
       try {
-        const rawToken = localStorage.getItem('bearer_token');
-        const token = typeof rawToken === 'string' ? rawToken.trim() : '';
-        const response = await fetch('/api/auth/me', {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        });
+        const response = await fetch('/api/auth/me');
         if (!response.ok) throw new Error('Failed to read user profile');
         const userData = await response.json();
         setRole(userData?.role === 'admin' ? 'admin' : 'user');
@@ -843,7 +839,7 @@ export default function SettingsPage() {
             <CardContent className="pt-6 flex items-center gap-3">
               <ShieldCheck className="h-5 w-5 text-yellow-700 dark:text-yellow-300" />
               <p className="text-sm">
-                You have read-only access. Only administrators can modify global settings.
+                You have read-only access to public settings. Internal settings are restricted to administrators.
               </p>
             </CardContent>
           </Card>
@@ -1150,6 +1146,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        {canEdit && <>
         <Card>
           <CardHeader>
             <CardTitle>Integrations</CardTitle>
@@ -2015,6 +2012,7 @@ export default function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+        </>}
       </div>
     </div>
   );

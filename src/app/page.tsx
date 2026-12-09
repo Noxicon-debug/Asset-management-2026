@@ -6,7 +6,7 @@ import { useSession } from '@/lib/auth-client';
 import { useAppSettings } from '@/components/providers/app-settings-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Package, CalendarDays, DollarSign, Users, ArrowRight, CheckCircle, Shield, Cloud, FolderKanban } from 'lucide-react';
+import { Package, CalendarDays, DollarSign, Users, CheckCircle, Shield, Cloud, FolderKanban } from 'lucide-react';
 import Link from 'next/link';
 
 type HomeCmsContent = {
@@ -97,7 +97,7 @@ export default function Home() {
       className="min-h-screen relative"
       style={{
         background:
-          'linear-gradient(to bottom, var(--app-bg-gradient-from), var(--app-bg-gradient-to))',
+          'var(--workspace-background)',
       }}
     >
       <div
@@ -112,12 +112,12 @@ export default function Home() {
       />
       <div className="relative z-10">
         {/* Hero Section */}
-        <div className="border-b">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-24">
+        <div className="px-4 pt-5 md:px-8 md:pt-8">
+          <div className="workspace-hero mx-auto max-w-7xl px-6 py-16 md:px-12 md:py-24">
             <div className="text-center max-w-3xl mx-auto">
-              <div className="flex items-center justify-center gap-2 mb-6">
-                <Package className="h-12 w-12 text-primary" />
-                <h1 className="text-4xl md:text-5xl font-bold">{copy.heroTitle}</h1>
+              <div className="mb-6 flex flex-col items-center justify-center gap-4 sm:flex-row">
+                <Package className="size-12 rounded-2xl bg-secondary p-2.5 text-primary" />
+                <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{copy.heroTitle}</h1>
               </div>
               <p className="text-xl text-muted-foreground mb-8">
                 {copy.heroSubtitle}
@@ -126,7 +126,6 @@ export default function Home() {
                 <Link href="/login">
                   <Button size="lg" className="w-full sm:w-auto">
                     {copy.primaryCtaLabel}
-                    <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                 </Link>
                 <Link href="/login">
@@ -142,8 +141,8 @@ export default function Home() {
         {/* Features Section */}
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-16">
           <h2 className="text-3xl font-bold text-center mb-12">{copy.featuresTitle}</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <Card className="border-2 hover:shadow-lg transition-shadow">
+          <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
+            <Card className="hover:border-primary/35 transition-colors">
               <CardContent className="pt-6">
                 <Package className="h-12 w-12 mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Assets & Consumables</h3>
@@ -168,7 +167,7 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="border-2 hover:shadow-lg transition-shadow">
+            <Card className="hover:border-primary/35 transition-colors">
               <CardContent className="pt-6">
                 <CalendarDays className="h-12 w-12 mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Booking Operations</h3>
@@ -193,7 +192,7 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="border-2 hover:shadow-lg transition-shadow">
+            <Card className="hover:border-primary/35 transition-colors">
               <CardContent className="pt-6">
                 <FolderKanban className="h-12 w-12 mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Project Storage</h3>
@@ -218,7 +217,7 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="border-2 hover:shadow-lg transition-shadow">
+            <Card className="hover:border-primary/35 transition-colors">
               <CardContent className="pt-6">
                 <DollarSign className="h-12 w-12 mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Payment Processing</h3>
@@ -243,7 +242,7 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="border-2 hover:shadow-lg transition-shadow">
+            <Card className="hover:border-primary/35 transition-colors">
               <CardContent className="pt-6">
                 <Users className="h-12 w-12 mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Customer Management</h3>
@@ -293,7 +292,7 @@ export default function Home() {
                 <Package className="h-12 w-12 mx-auto mb-4 text-primary" />
                 <h3 className="text-xl font-semibold mb-2">Modern Stack</h3>
                 <p className="text-muted-foreground">
-                  Next.js, TypeScript, Turso DB, and Better Auth
+                  Next.js, TypeScript, PostgreSQL, and Better Auth
                 </p>
               </div>
             </div>
@@ -309,7 +308,6 @@ export default function Home() {
           <Link href="/login">
             <Button size="lg">
               {copy.ctaButtonLabel}
-              <ArrowRight className="ml-2 h-5 w-5" />
             </Button>
           </Link>
         </div>

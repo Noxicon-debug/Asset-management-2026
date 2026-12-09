@@ -13,17 +13,6 @@ export type AuthenticatedUser = {
 
 const SETTINGS_ID = 1;
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const BEARER_PREFIX = 'bearer ';
-
-const isWorkerBypass = (request: NextRequest) => {
-  const workerKey = request.headers.get('x-sync-worker-key');
-  return (
-    !!workerKey &&
-    !!process.env.SYNC_WORKER_KEY &&
-    workerKey === process.env.SYNC_WORKER_KEY
-  );
-};
-
 const loadOperationalFlags = async () => {
   const [settings] = await db
     .select({
@@ -40,13 +29,8 @@ const loadOperationalFlags = async () => {
   };
 };
 
-const isBearerAuthRequest = (request: NextRequest) => {
-  const authorization = request.headers.get('authorization');
-  return !!authorization && authorization.toLowerCase().startsWith(BEARER_PREFIX);
-};
-
 const isSameOriginRequest = (request: NextRequest) => {
-  const expectedOrigin = new URL(request.url).origin;
+  const expectedOrigin = new URL(process.env.BETTER_AUTH_URL || request.url).origin;
   const originHeader = request.headers.get('origin');
   if (originHeader) {
     try {
@@ -70,7 +54,6 @@ const isSameOriginRequest = (request: NextRequest) => {
 
 const requiresCsrfCheck = (request: NextRequest) => {
   if (!MUTATING_METHODS.has(request.method.toUpperCase())) return false;
-  if (isWorkerBypass(request) || isBearerAuthRequest(request)) return false;
   return !!request.headers.get('cookie');
 };
 
@@ -84,28 +67,6 @@ const writeBlockedResponse = (flags: { readOnlyMode: boolean; maintenanceMode: b
     },
     { status: 503 }
   );
-
-export const enforceGlobalWriteMode = async (
-  request: NextRequest
-): Promise<{ ok: true } | { ok: false; response: NextResponse }> => {
-  if (!MUTATING_METHODS.has(request.method.toUpperCase())) {
-    return { ok: true };
-  }
-
-  if (isWorkerBypass(request)) {
-    return { ok: true };
-  }
-
-  const flags = await loadOperationalFlags();
-  if (!flags.readOnlyMode && !flags.maintenanceMode) {
-    return { ok: true };
-  }
-
-  return {
-    ok: false,
-    response: writeBlockedResponse(flags),
-  };
-};
 
 export const requireAuthUser = async (
   request: NextRequest
@@ -152,7 +113,7 @@ export const requireAuthUser = async (
     };
   }
 
-  if (MUTATING_METHODS.has(request.method.toUpperCase()) && !isWorkerBypass(request)) {
+  if (MUTATING_METHODS.has(request.method.toUpperCase())) {
     const flags = await loadOperationalFlags();
     if ((flags.readOnlyMode || flags.maintenanceMode) && currentUser.role !== 'admin') {
       return {

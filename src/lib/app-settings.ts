@@ -834,7 +834,7 @@ export const getSafeNextPath = (raw: string | null | undefined): string | null =
   if (!raw) return null;
   const candidate = raw.trim();
   if (!candidate.startsWith('/')) return null;
-  if (candidate.startsWith('//')) return null;
+  if (candidate.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(candidate)) return null;
   if (candidate.includes('://')) return null;
   return candidate;
 };
